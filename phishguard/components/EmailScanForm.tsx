@@ -1,74 +1,92 @@
-'use client'
-
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent } from '@/components/ui/card'
-
-export default function EmailScanForm() {
-  const [textContent, setTextContent] = useState('')
-  const [senderDomain, setSenderDomain] = useState('')
-  const [result, setResult] = useState<null | { prediction: string; confidence: number }>(null)
-  const [loading, setLoading] = useState(false)
-
-  const handleSubmit = async () => {
-    setLoading(true)
-    setResult(null)
-
-    try {
-      const res = await fetch('http://localhost:8000/scan/email', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          text_content: textContent,
-          sender_domain: senderDomain,
-        }),
-      })
-
-      const data = await res.json()
-      setResult(data)
-    } catch (err) {
-      alert('Error scanning email')
-    } finally {
-      setLoading(false)
-    }
-  }
-
+import { Clipboard, Trash2 } from "lucide-react";
+import { Input, TextArea } from "./ui/controls";
+import { Button } from "./ui/button";
+import { domain } from "@/lib/scan";
+import { paste } from "./LinkScanForm";
+export type Email = { sender: string; body: string; subject: string };
+export const blankEmail = { sender: "", body: "", subject: "" };
+export function EmailFields({
+  value,
+  change,
+  quick = false,
+  detailed = false,
+}: {
+  value: Email;
+  change: (v: Email) => void;
+  quick?: boolean;
+  detailed?: boolean;
+}) {
+  const { sender, subject, body } = value;
+  const invalid = !!sender && !domain(sender);
   return (
-    <div className="max-w-xl mx-auto mt-10 p-4 space-y-6">
-      <h1 className="text-2xl font-bold text-center">Email Fake/Legit Checker</h1>
-      <Card>
-        <CardContent className="space-y-4 p-4">
-          <Textarea
-            placeholder="Paste email content here..."
-            value={textContent}
-            onChange={(e) => setTextContent(e.target.value)}
-            rows={6}
-          />
-          <Input
-            placeholder="Sender domain (e.g., internship-google.com)"
-            value={senderDomain}
-            onChange={(e) => setSenderDomain(e.target.value)}
-          />
-          <Button onClick={handleSubmit} disabled={loading} className="w-full">
-            {loading ? 'Scanning...' : 'Check Email'}
-          </Button>
-        </CardContent>
-      </Card>
-
-      {result && (
-        <div className="mt-6 text-center">
-          <p className="text-lg font-semibold">
-            Result: <span className={result.prediction === 'Legit' ? 'text-green-600' : 'text-red-600'}>
-              {result.prediction}
-            </span>
-          </p>
-          <p className="text-sm text-muted-foreground">Confidence: {result.confidence * 100}%</p>
-        </div>
+    <div className="stack">
+      <label className="field">
+        Sender email or domain
+        <Input
+          value={sender}
+          placeholder="name@example.com"
+          autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
+          onChange={(e) => change({ ...value, sender: e.target.value })}
+          aria-invalid={invalid}
+        />
+        {invalid && (
+          <small role="status" data-tone="error">
+            Enter the sender’s full address or domain.
+          </small>
+        )}
+      </label>
+      {!quick && (
+        <>
+          {detailed && (
+            <label className="field">
+              Subject
+              <Input
+                value={subject}
+                placeholder="Email subject"
+                onChange={(e) => change({ ...value, subject: e.target.value })}
+              />
+            </label>
+          )}
+          <div>
+            <div className="between mb-2">
+              <label className="text-sm font-medium" htmlFor="email-content">
+                Email content
+              </label>
+              <div className="actions">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => paste((v) => change({ ...value, body: v }))}
+                >
+                  <Clipboard size={15} />
+                  Paste
+                </Button>
+                {(sender || body || subject) && (
+                  <Button size="sm" variant="ghost" onClick={() => change(blankEmail)}>
+                    <Trash2 size={15} />
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+            <TextArea
+              id="email-content"
+              required
+              rows={6}
+              value={body}
+              placeholder="Paste the email text here. Remove passwords, codes and personal details first."
+              onChange={(e) => change({ ...value, body: e.target.value })}
+              spellCheck={false}
+            />
+            <small className="block mt-2 text-right">
+              {body.length.toLocaleString()} characters
+            </small>
+          </div>
+        </>
       )}
     </div>
-  )
+  );
 }

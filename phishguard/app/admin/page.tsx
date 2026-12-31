@@ -1,34 +1,56 @@
-'use client';
-
-import { useState } from 'react';
-import { db } from '../../lib/firebase';
-import { addDoc, collection } from 'firebase/firestore';
-
-export default function AdminPage() {
-  const [url, setUrl] = useState('');
-
-  const handleUpload = async () => {
-    if (!url.trim()) return;
-    await addDoc(collection(db, 'phishing_links'), { url });
-    alert('Link added to DB!');
-    setUrl('');
-  };
-
+"use client";
+import Link from "next/link";
+import { useState } from "react";
+import { collection, addDoc } from "firebase/firestore";
+import { toast } from "sonner";
+import { db } from "@/lib/firebase";
+import { validUrl, address } from "@/lib/scan";
+import { Page, Panel } from "@/components/ui/page";
+import { Button } from "@/components/ui/button";
+import { Input, Confirm } from "@/components/ui/controls";
+import { Gate } from "@/components/layout/Account";
+import Reports from "@/components/dashboard/Reports";
+export default function Admin() {
+  const [url, set] = useState("");
+  const host = validUrl(url) ? new URL(address(url)).hostname : "";
   return (
-    <div className="min-h-screen p-6 bg-gray-100 flex flex-col gap-4 items-center justify-center">
-      <h1 className="text-2xl font-bold">PhisGuard Admin</h1>
-      <input
-        value={url}
-        onChange={(e) => setUrl(e.target.value)}
-        placeholder="Enter phishing URL (e.g., bad.com)"
-        className="border px-4 py-2 rounded w-full max-w-md"
-      />
-      <button
-        onClick={handleUpload}
-        className="bg-red-600 text-white px-6 py-2 rounded hover:bg-red-700"
-      >
-        Upload Link
-      </button>
-    </div>
+    <Page title="Admin panel" subtitle="Manage website reports and extension blocking rules.">
+      <Gate admin feature="access administrator tools">
+        <Panel className="stack pad">
+          <div className="between">
+            <h2>Add to blocklist</h2>
+            <Button asChild size="sm">
+              <Link href="/admin-chat">Manage conversations</Link>
+            </Button>
+          </div>
+          <div className="filters">
+            <Input
+              aria-label="Domain or URL"
+              value={url}
+              placeholder="Domain or website URL"
+              onChange={(e) => set(e.target.value)}
+            />
+            <Confirm
+              title="Block this domain?"
+              description={
+                "Add " +
+                host +
+                " to the public extension blocklist. This affects the entire domain."
+              }
+              action="Block domain"
+              onConfirm={async () => {
+                await addDoc(collection(db, "phishing_links"), { url: host, published: true });
+                set("");
+                toast.success("Domain added to blocklist");
+              }}
+            >
+              <Button disabled={!host}>Block domain</Button>
+            </Confirm>
+          </div>
+          {url && !host && <small data-tone="error">Enter a valid domain or URL.</small>}
+        </Panel>
+        <Reports admin />
+      </Gate>
+    </Page>
   );
 }

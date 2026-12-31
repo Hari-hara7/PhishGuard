@@ -1,14 +1,16 @@
-let phishingList = [];
+﻿let phishingList: string[] = [];
 
 async function fetchLinks() {
   try {
     const res = await fetch(
-      'https://firestore.googleapis.com/v1/projects/phisquard/databases/(default)/documents/phishing_links'
+      "https://firestore.googleapis.com/v1/projects/phisquard/databases/(default)/documents/phishing_links",
     );
     const data = await res.json();
-    phishingList = data.documents.map((doc) => doc.fields.url.stringValue);
+    phishingList = data.documents.map(
+      (doc: { fields: { url: { stringValue: string } } }) => doc.fields.url.stringValue,
+    );
   } catch (error) {
-    console.error('Error fetching phishing list:', error);
+    console.error("Error fetching phishing list:", error);
   }
 }
 
@@ -24,6 +26,6 @@ chrome.webRequest.onBeforeRequest.addListener(
       return { cancel: true };
     }
   },
-  { urls: ['<all_urls>'] },
-  ['blocking']
+  { urls: ["<all_urls>"] },
+  ["blocking"],
 );

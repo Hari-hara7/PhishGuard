@@ -1,0 +1,107 @@
+@font-face {
+  font-family: Geist;
+  src: url(Geist.woff2);
+}
+@font-face {
+  font-family: GeistMono;
+  src: url(GeistMono.woff2);
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #000;
+  color: #fafafa;
+  margin: 0;
+  width: 336px;
+  font:
+    14px/1.5 Geist,
+    Arial,
+    sans-serif;
+}
+header {
+  display: flex;
+  gap: 8px;
+  padding: 16px 20px;
+  border-bottom: 1px solid #262626;
+  align-items: center;
+}
+header svg {
+  color: #1d9bf0;
+}
+h1 {
+  font-size: 18px;
+  letter-spacing: -0.04em;
+  margin: 0;
+  font-weight: 600;
+}
+#version {
+  font: 12px GeistMono;
+  margin-left: auto;
+  color: #a1a1aa;
+}
+main {
+  padding: 20px;
+}
+#status[data-enabled="true"] {
+  color: #22c55e;
+}
+#status[data-enabled="false"] {
+  color: #f59e0b;
+}
+p,
+#stats,
+summary {
+  font-size: 13px;
+  color: #a1a1aa;
+  overflow-wrap: anywhere;
+}
+#site {
+  font-family: GeistMono;
+  margin-bottom: 8px;
+}
+button,
+input {
+  width: 100%;
+  border: 1px solid #262626;
+  padding: 10px 12px;
+  border-radius: 8px;
+  color: #fafafa;
+  background: #111;
+  font: inherit;
+  margin-top: 8px;
+}
+button,
+summary {
+  cursor: pointer;
+  font-weight: 550;
+}
+button:hover {
+  background: #1a1a1a;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#scan {
+  background: #1d9bf0;
+  color: black;
+}
+#scan:hover {
+  background: #1a8cd8;
+}
+:focus-visible {
+  outline: 2px solid #1d9bf0;
+  outline-offset: 2px;
+}
+details {
+  margin-top: 16px;
+}
+form {
+  padding-top: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button {
+    transition: background 0.15s;
+  }
+}

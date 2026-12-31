@@ -1,13 +1,33 @@
-import EmailScanForm from "@/components/EmailScanForm";
-import LinkScanForm from "@/components/LinkScanForm";
-import DocumentScanForm from "@/components/DocumentScanForm";
-
-export default function Home() {
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import { Page, Panel } from "@/components/ui/page";
+import { routes } from "@/lib/navigation";
+const descriptions: Record<string, string> = {
+  "/link": "Check a URL without opening the site.",
+  "/email": "Analyze a message and its sender domain.",
+  "/doc": "Look for suspicious text and links in PDF, DOCX and TXT files.",
+  "/scanner": "Review a sender and link together, or import an email file.",
+  "/report": "Send a suspicious website to the review queue.",
+  "/extension": "Check sites and emails while you browse.",
+};
+export default function Tools() {
   return (
-    <main className="min-h-screen p-8 bg-gray-100 grid grid-cols-1 md:grid-cols-2 gap-6">
-      <EmailScanForm />
-      <LinkScanForm />
-      <DocumentScanForm />
-    </main>
+    <Page narrow title="All tools" subtitle="Choose what you want to check.">
+      <Panel className="divided">
+        {Object.entries(descriptions).map(([path, description]) => {
+          const { name, icon: Icon } = routes.find((r) => r.path === path)!;
+          return (
+            <Link key={path} className="list-link row pad" href={path}>
+              <Icon size={20} />
+              <div className="grow">
+                <h3>{name}</h3>
+                <p className="small mt-1">{description}</p>
+              </div>
+              <ArrowUpRight size={18} />
+            </Link>
+          );
+        })}
+      </Panel>
+    </Page>
   );
 }

@@ -1,41 +1,64 @@
-// components/LinkScanForm.tsx
-"use client";
-import { useState } from "react";
-import axios from "axios";
-
-export default function LinkScanForm() {
-  const [link, setLink] = useState("");
-  const [result, setResult] = useState<any>(null);
-
-  const handleSubmit = async () => {
-    try {
-      const res = await axios.post("http://localhost:8000/scan/link", {
-        url: link,
-      });
-      setResult(res.data);
-    } catch (err) {
-      alert("Error scanning link");
-    }
-  };
-
+import { Globe, Clipboard, X } from "lucide-react";
+import { Button } from "./ui/button";
+import { validUrl } from "@/lib/scan";
+import { toast } from "sonner";
+export async function paste(set: (v: string) => void) {
+  try {
+    const value = await navigator.clipboard.readText();
+    if (value.trim()) set(value);
+    else toast.info("There is no text on your clipboard.");
+  } catch {
+    toast.error("Clipboard unavailable. Use the paste command on your device.");
+  }
+}
+export function UrlField({
+  value,
+  change,
+  required = true,
+}: {
+  value: string;
+  change: (v: string) => void;
+  required?: boolean;
+}) {
+  const invalid = !!value && !validUrl(value);
   return (
-    <div className="border rounded-xl p-6 shadow bg-white">
-      <h2 className="text-xl font-semibold mb-2">🔗 Scan Link</h2>
-      <input
-        type="text"
-        placeholder="Enter suspicious link"
-        className="w-full border rounded p-2 mb-2"
-        value={link}
-        onChange={(e) => setLink(e.target.value)}
-      />
-      <button onClick={handleSubmit} className="bg-green-600 text-white px-4 py-2 rounded">
-        Scan Link
-      </button>
-
-      {result && (
-        <div className="mt-4">
-          <p><strong>Prediction:</strong> {result.prediction}</p>
-          <p><strong>Confidence:</strong> {result.confidence}</p>
+    <div className="grow">
+      <div className="control url-input">
+        <Globe size={20} aria-hidden />
+        <input
+          autoCapitalize="none"
+          inputMode="url"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label={required ? "URL to scan" : "URL to scan (optional)"}
+          placeholder={required ? "Enter a URL to scan" : "URL to scan (optional)"}
+          required={required}
+          value={value}
+          onChange={(e) => change(e.target.value)}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? "url-hint" : undefined}
+        />
+        {value ? (
+          <Button size="icon" variant="ghost" onClick={() => change("")} aria-label="Clear URL">
+            <X size={18} />
+          </Button>
+        ) : (
+          <Button
+            className="paste"
+            variant="ghost"
+            size="sm"
+            aria-label="Paste URL"
+            onClick={() => paste((v) => change(v.trim()))}
+          >
+            <Clipboard size={16} />
+            <span>Paste</span>
+          </Button>
+        )}
+      </div>
+      {invalid && (
+        <div id="url-hint" className="small mt-2" data-tone="error" role="status">
+          Enter a domain or an HTTP or HTTPS link without embedded credentials.
         </div>
       )}
     </div>

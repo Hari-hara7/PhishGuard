@@ -1,52 +1,63 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Existing rules for scans collection
-    match /scans/{docId} {
-      allow read, write: if request.auth != null && request.auth.uid == resource.data.uid;
+    function signedIn() { return request.auth != null; }
+    function owner(uid) { return signedIn() && request.auth.uid == uid; }
+    function admin() { return owner("9z0COxpJEbXJsjElS3ZlUdGNcC22"); }
+    function changed(field) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([field]);
     }
-    
-    // Existing rules for reports collection
-    match /reports/{docId} {
-      allow read, write: if request.auth != null;
+    match /scans/{id} {
+      allow read, write: if owner(resource.data.uid);
     }
-    
-    // Existing rules for admin collection
+    match /reports/{id} {
+      allow read: if signedIn();
+      allow create: if owner(request.resource.data.uid) && request.resource.data.status == 'pending';
+      allow update: if admin() && changed('status')
+        && request.resource.data.status in ['pending', 'dismissed', 'reviewed'];
+    }
+    match /phishing_links/{id} {
+      // Only domains explicitly published by an admin can be read by the extension.
+      allow read: if admin() || resource.data.published == true;
+      allow create: if admin() && request.resource.data.keys().hasOnly(['url','published'])
+        && request.resource.data.published == true && request.resource.data.url is string;
+    }
     match /admin/{docId} {
-      allow read: if request.auth.token.admin == true;
+      allow read: if signedIn() && request.auth.token.admin == true;
     }
-    
-    // Rules for questions collection (chat system)
     match /questions/{questionId} {
-      // Allow authenticated users to read all questions
-      allow read: if request.auth != null;
-      
-      // Allow authenticated users to create questions
-      allow create: if request.auth != null;
-      
-      // Only allow the specific admin to update questions (for answering)
-      allow update: if request.auth != null 
-        && request.auth.uid == "9z0COxpJEbXJsjElS3ZlUdGNcC22";
-      
-      // Allow question creator or admin to delete
-      allow delete: if request.auth != null 
-        && (request.auth.uid == "9z0COxpJEbXJsjElS3ZlUdGNcC22");
+      function react() {
+        let old = resource.data.get('likedBy', []);
+        let next = request.resource.data.likedBy;
+        let me = request.auth.uid;
+        return changed('likedBy') && next is list && (
+          (!(me in old) && next == old.concat([me])) ||
+          (me in old && next == old.removeAll([me]))
+        );
+      }
+      function reply() {
+        let old = resource.data.get('replies', []);
+        let next = request.resource.data.replies;
+        return changed('replies') && resource.data.status != 'resolved'
+          && next is list && next.size() == old.size() + 1
+          && next == old.concat([next[old.size()]])
+          && owner(next[old.size()].sender.id)
+          && next[old.size()].content is string && next[old.size()].content.size() <= 4000;
+      }
+      allow read: if signedIn();
+      allow create: if owner(request.resource.data.student.id)
+        && request.resource.data.status == 'unanswered'
+        && !('answer' in request.resource.data)
+        && request.resource.data.get('likedBy', []) == []
+        && request.resource.data.get('replies', []) == [];
+      allow update: if admin() || (signedIn() && ((changed('likedBy') && react()) || (changed('replies') && reply())));
+      allow delete: if admin();
     }
-    
-    // New rules for user-specific data collections
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-      
-      // Allow users to read and write their scan history
-      match /scans/{scanId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
-      
-      // Allow users to read and write their email scan history
-      match /email_scans/{emailScanId} {
-        allow read, write: if request.auth != null && request.auth.uid == userId;
-      }
+      allow read, write: if owner(userId);
+      match /settings/preferences { allow read, write: if owner(userId); }
+      match /scans/{id} { allow read, write: if owner(userId); }
+      match /email_scans/{id} { allow read, write: if owner(userId); }
     }
   }
 }
