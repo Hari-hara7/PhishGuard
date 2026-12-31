@@ -1,0 +1,72 @@
+.batch-row,
+.model-row {
+  padding: var(--pad);
+}
+.batch-row {
+  padding-block: var(--row);
+}
+.batch-row small {
+  display: block;
+  margin-top: 4px;
+}
+.model-measures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+.model-measures > div {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.model-measures strong {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font-size: clamp(20px, 3vw, 26px);
+  letter-spacing: -0.03em;
+}
+.model-row .track div {
+  background: var(--blue);
+}
+.model-facts > div {
+  padding: 12px 0;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.model-facts dd {
+  color: var(--text);
+}
+.model-source {
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.model-source svg {
+  display: inline;
+}
+.model-source:hover {
+  color: var(--text);
+}
+.evidence > li,
+.linked-domains > li {
+  padding: 12px 0;
+}
+.evidence p {
+  margin-top: 4px;
+  font-size: 14px;
+}
+.assessment .model-info {
+  font-size: 14px;
+}
+.assessment .model-info p {
+  margin-top: 8px;
+}
+@media (max-width: 560px) {
+  .model-measures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .batch-row > .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

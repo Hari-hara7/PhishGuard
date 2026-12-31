@@ -1,0 +1,28 @@
+{
+  "kind": "link",
+  "version": "3.0",
+  "algorithm": "SGDClassifier",
+  "sklearn": "1.7.1",
+  "seed": 42,
+  "original_rows": 10217,
+  "original_unique": 74,
+  "supplement_rows": 219036,
+  "excluded_conflicts": 1,
+  "unique": 219105,
+  "phishing": 84302,
+  "legitimate": 134803,
+  "groups": 173439,
+  "train": 179436,
+  "test": 39669,
+  "held_out_groups": 34688,
+  "metrics": {
+    "precision": 0.8611,
+    "recall": 0.6487,
+    "f1": 0.74,
+    "true_positive": 8181,
+    "false_negative": 4430,
+    "false_positive": 1320,
+    "true_negative": 25738
+  },
+  "source": "PhiUSIIL"
+}

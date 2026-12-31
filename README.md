@@ -6,8 +6,8 @@
 [![Next.js](https://img.shields.io/badge/Next.js-15.0-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
 [![Firebase](https://img.shields.io/badge/Firebase-9.0-orange?style=for-the-badge&logo=firebase)](https://firebase.google.com/)
-[![Python](https://img.shields.io/badge/Python-3.9+-green?style=for-the-badge&logo=python)](https://python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.100-teal?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
+[![Python](https://img.shields.io/badge/Python-3.12-green?style=for-the-badge&logo=python)](https://python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-teal?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
 
 *Protecting students and professionals from cyber threats with cutting-edge AI technology*
 
@@ -48,8 +48,8 @@ PhishGuard is a comprehensive cybersecurity platform designed specifically for *
 ## 🚀 **Quick Start**
 
 ### Prerequisites
-- Node.js 18+ 
-- Python 3.9+
+- Node.js 24 for the frontend and tests
+- Python 3.12 for the analysis service
 - Firebase Account
 - Git
 
@@ -61,12 +61,9 @@ cd PhishGuard
 
 ### 2️⃣ **Frontend Setup (Next.js)**
 ```bash
-# Install dependencies
-npm install
-
-# Configure environment variables
-cp .env.example .env.local
-# Add your Firebase config to .env.local
+cd phishguard
+npm ci
+# For a remote API, set NEXT_PUBLIC_SCAN_API_URL in .env.local before starting
 
 # Start development server
 npm run dev
@@ -74,26 +71,24 @@ npm run dev
 
 ### 3️⃣ **Backend Setup (Python/FastAPI)**
 ```bash
-# Create virtual environment
+# In another terminal, starting at the repository root
+cd mlmodel
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 
 # Install dependencies
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 
-# Train AI models
-python train/train_email_model.py
-python train/train_link_model.py
-python train/train_doc_model.py
-
-# Start API server
-python -m uvicorn app.main:app --reload
+# Trained models are included
+python -m unittest discover -s tests -v
+python -m uvicorn app.main:app --port 8000 --no-access-log
 ```
 
 ### 4️⃣ **Access Application**
 - **Frontend**: http://localhost:3000
 - **API Documentation**: http://localhost:8000/docs
-- **Document Scanner**: http://localhost:8000/scan/doc
+- [Batch URL scan](http://localhost:3000/batch/), [email scanner](http://localhost:3000/email/) and [document scanner](http://localhost:3000/doc/)
+- [Live model reports](http://localhost:3000/models/), [training data and attribution](mlmodel/datasets/README.md) and [API configuration](mlmodel/README.md)
 
 ---
 
@@ -152,9 +147,9 @@ graph TB
 
 #### **Backend**
 - **API**: FastAPI (Python)
-- **ML/AI**: scikit-learn, TensorFlow
+- **ML/AI**: scikit-learn 1.7.1
 - **Models**: Email classification, URL analysis, Document scanning
-- **Security**: JWT tokens, rate limiting
+- The scanner validates input sizes and analyzes submitted content without requesting linked sites. See the [API notes](mlmodel/README.md) before exposing it publicly.
 
 ---
 
@@ -180,10 +175,11 @@ graph TB
 ## 📚 **Features Deep Dive**
 
 ### 🛡️ **AI-Powered Protection**
-- **Real-time Scanning**: Instant analysis of URLs, emails, and documents
-- **Machine Learning**: Continuously improving threat detection
-- **Pattern Recognition**: Identifies sophisticated phishing attempts
-- **Behavioral Analysis**: Detects anomalous patterns and social engineering
+- Check a single address or up to 25 URLs per batch, filter results and export a domain-only CSV.
+- Paste email text or upload an EML export to check reply domains, links and attachment names.
+- Review extracted text and links in PDFs, DOCX files and plain text.
+- Inspect the binary model prediction, contextual findings and limitations behind a scan.
+- Compare model test results, including false alarms and missed phishing samples.
 
 ### 🎓 **Educational Platform**
 - **Interactive Courses**: 12+ cybersecurity modules with quizzes
@@ -225,35 +221,34 @@ graph TB
 
 ### **Link Scanner**
 ```http
-POST /scan/link
+POST /scan/link/
 Content-Type: application/json
 
 {
-  "url": "https://suspicious-link.com",
-  "user_id": "student123"
+  "url": "https://example.org"
 }
 ```
 
 ### **Email Analysis**
 ```http
-POST /scan/email
+POST /scan/email/
 Content-Type: application/json
 
 {
-  "sender": "recruiter@company.com",
-  "subject": "Job Opportunity",
-  "content": "Email content here..."
+  "sender_domain": "example.org",
+  "text_content": "Meeting notes will be available tomorrow."
 }
 ```
 
 ### **Document Scanner**
 ```http
-POST /scan/doc
+POST /scan/doc/
 Content-Type: multipart/form-data
 
 file: document.pdf
-user_id: student123
 ```
+
+See [the full API](mlmodel/README.md#endpoints) for batch requests, email files, model reports and size limits.
 
 ---
 

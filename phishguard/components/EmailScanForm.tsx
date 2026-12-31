@@ -1,7 +1,7 @@
 import { Clipboard, Trash2 } from "lucide-react";
 import { Input, TextArea } from "./ui/controls";
 import { Button } from "./ui/button";
-import { domain } from "@/lib/scan";
+import { domain, maxEmail } from "@/lib/scan";
 import { paste } from "./LinkScanForm";
 export type Email = { sender: string; body: string; subject: string };
 export const blankEmail = { sender: "", body: "", subject: "" };
@@ -77,12 +77,19 @@ export function EmailFields({
               required
               rows={6}
               value={body}
+              aria-invalid={body.length > maxEmail}
               placeholder="Paste the email text here. Remove passwords, codes and personal details first."
               onChange={(e) => change({ ...value, body: e.target.value })}
               spellCheck={false}
             />
             <small className="block mt-2 text-right">
-              {body.length.toLocaleString()} characters
+              {body.length.toLocaleString()} / {maxEmail.toLocaleString()} characters
+              {body.length > maxEmail && (
+                <span role="alert" data-tone="error">
+                  {" "}
+                  Shorten the message to continue.
+                </span>
+              )}
             </small>
           </div>
         </>

@@ -2,16 +2,18 @@ import { useRef, useState, useEffect } from "react";
 import { UploadCloud, FileText, X } from "lucide-react";
 import { Button } from "./ui/button";
 import { Notice } from "./ui/controls";
-import { limitMB } from "@/lib/scan";
+import { emailFileMB, limitMB } from "@/lib/scan";
 export function Upload({
   file,
   change,
   email = false,
+  eml = false,
   disabled = false,
 }: {
   file: File | null;
   change: (f: File | null) => void;
   email?: boolean;
+  eml?: boolean;
   disabled?: boolean;
 }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -36,7 +38,8 @@ export function Upload({
   }, [file, email]);
   const [active, setActive] = useState(false),
     [error, setError] = useState("");
-  const types = email ? ["eml", "txt", "msg"] : ["pdf", "docx", "txt"];
+  const sizeMB = eml ? emailFileMB : limitMB;
+  const types = eml ? ["eml"] : email ? ["eml", "txt", "msg"] : ["pdf", "docx", "txt"];
   function select(files: FileList | null) {
     if (!files?.length || disabled) return;
     const candidate = files[0];
@@ -48,15 +51,11 @@ export function Upload({
       !candidate.name.includes(".") ||
       !types.includes(ext) ||
       candidate.size === 0 ||
-      candidate.size > limitMB * 1024 * 1024
+      candidate.size > sizeMB * 1024 * 1024
     ) {
       change(null);
       setError(
-        "Choose one non-empty " +
-          types.join(", ").toUpperCase() +
-          " file up to " +
-          limitMB +
-          " MB.",
+        "Choose one non-empty " + types.join(", ").toUpperCase() + " file up to " + sizeMB + " MB.",
       );
       return;
     }
@@ -100,9 +99,9 @@ export function Upload({
         ) : (
           <>
             <UploadCloud size={24} />
-            <strong>Drop {email ? "an email" : "a document"} here</strong>
+            <strong>Drop {email || eml ? "an email" : "a document"} here</strong>
             <small>
-              {types.join(", ").toUpperCase()} · Up to {limitMB} MB
+              {types.join(", ").toUpperCase()} · Up to {sizeMB} MB
             </small>
           </>
         )}

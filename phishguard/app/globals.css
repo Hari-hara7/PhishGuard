@@ -3,6 +3,7 @@
 @import "../styles/layout.css";
 @import "../styles/scanners.css";
 @import "../styles/workspace.css";
+@import "../styles/analysis.css";
 
 @source "../components";
 @source "../app";

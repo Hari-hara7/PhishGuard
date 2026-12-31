@@ -10,12 +10,21 @@ export type Result = {
   warnings?: string[];
   indicators?: Record<string, string[]>;
   extracted_text?: string;
+  model_prediction?: string;
+  model_version?: string;
+  hostname?: string;
+  sender_domain?: string;
+  attachment_count?: number;
+  links?: { hostname: string; status: Status; risk_score: number }[];
+  findings?: { category: string; reason: string; severity: string }[];
+  limitations?: string[];
   error?: string;
 };
 export type RequestData =
   | { kind: "link"; url: string }
   | { kind: "email"; text_content: string; sender_domain: string }
-  | { kind: "doc"; file: File };
+  | { kind: "doc"; file: File }
+  | { kind: "email"; file: File };
 export const names = { link: "URL", email: "Email", doc: "Document" };
 export const statusLabels = {
   safe: "Safe",
@@ -25,6 +34,15 @@ export const statusLabels = {
   failed: "Analysis failed",
 };
 export const limitMB = 10;
+export const emailFileMB = 2;
+export const maxBatch = 25;
+export const maxEmail = 100000;
+export function apiUrl(path: string) {
+  const origin =
+    process.env.NEXT_PUBLIC_SCAN_API_URL ||
+    (path.startsWith("/scan/doc") ? "http://127.0.0.1:8000" : "http://localhost:8000");
+  return origin.replace(/\/$/, "") + path;
+}
 export function domain(value: string) {
   const match = value.trim().match(/<([^<>]+)>$/);
   const parts = (match?.[1] || value.trim()).split("@");
@@ -38,6 +56,7 @@ export function validUrl(value: string) {
   const s = value.trim();
   if (
     !s ||
+    s.length > 4096 ||
     s.startsWith("/") ||
     /^[a-z]+:(?!\/\/|\d+)/i.test(s) ||
     /[\s\\]/.test(s) ||
@@ -91,6 +110,9 @@ function string(value: unknown) {
 function score(value: unknown) {
   return typeof value === "number" && value >= 0 && value <= 100 ? value : undefined;
 }
+function isStatus(value: unknown): value is Status {
+  return typeof value === "string" && Object.hasOwn(statusLabels, value);
+}
 export function parseResult(raw: unknown): Result {
   const data = raw as Record<string, unknown>;
   const prediction = string(data?.prediction);
@@ -108,9 +130,36 @@ export function parseResult(raw: unknown): Result {
       .map(([k, v]) => [k, strings(v)] as const)
       .filter(([, v]) => v.length),
   );
+  const findings = Array.isArray(data.findings)
+    ? data.findings.filter(
+        (f) =>
+          typeof f?.category === "string" &&
+          typeof f.reason === "string" &&
+          ["low", "medium", "high"].includes(f.severity),
+      )
+    : [];
+  const links = Array.isArray(data.links)
+    ? data.links.filter(
+        (l) =>
+          typeof l?.hostname === "string" &&
+          isStatus(l.status) &&
+          score(l.risk_score) !== undefined,
+      )
+    : [];
+  const derived = classify(prediction, risk_level);
+  const status =
+    isStatus(data.status) && data.status !== "safe" && derived !== "failed" ? data.status : derived;
   return {
     prediction,
-    status: classify(prediction, risk_level),
+    status,
+    findings,
+    links,
+    limitations: strings(data.limitations),
+    model_prediction: string(data.model_prediction),
+    model_version: string(data.model_version),
+    hostname: string(data.hostname),
+    sender_domain: string(data.sender_domain),
+    attachment_count: typeof data.attachment_count === "number" ? data.attachment_count : undefined,
     risk_level,
     risk_score: score(data.risk_score),
     confidence: confidence !== undefined && confidence > 1 ? confidence / 100 : confidence,
@@ -122,30 +171,33 @@ export function parseResult(raw: unknown): Result {
 }
 export async function analyze(input: RequestData, signal: AbortSignal): Promise<Result> {
   const { kind, ...payload } = input;
-  const base =
-    process.env.NEXT_PUBLIC_SCAN_API_URL ||
-    (kind === "doc" ? "http://127.0.0.1:8000" : "http://localhost:8000");
+  const path = "/scan/" + kind + ("file" in input && kind === "email" ? "/file/" : "/");
   const form = new FormData();
-  if (input.kind === "doc") form.append("file", input.file);
+  if ("file" in input) form.append("file", input.file);
   try {
-    const response = await fetch(base.replace(/\/$/, "") + "/scan/" + kind + "/", {
+    const response = await fetch(apiUrl(path), {
       method: "POST",
       signal,
       cache: "no-store",
       referrerPolicy: "no-referrer",
-      ...(kind === "doc"
+      ...("file" in input
         ? { body: form }
         : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
     });
     if (!response.ok) {
+      const returned = await response.json().catch(() => null);
       const detail =
-        response.status === 400 && kind === "doc"
-          ? "Use a PDF, DOCX or TXT file with at least 10 characters of readable text."
-          : response.status === 413
-            ? "Choose a smaller file."
-            : response.status === 422
-              ? "Review the submitted fields and try again."
-              : "The analysis service returned an error. Try again later.";
+        [400, 413, 422].includes(response.status) &&
+        typeof returned?.detail === "string" &&
+        returned.detail.length <= 180
+          ? returned.detail
+          : response.status === 400 && kind === "doc"
+            ? "Use a PDF, DOCX or TXT file with at least 10 characters of readable text."
+            : response.status === 413
+              ? "Choose a smaller file."
+              : response.status === 422
+                ? "Review the submitted fields and try again."
+                : "The analysis service returned an error. Try again later.";
       return { status: "failed", error: detail };
     }
     return parseResult(await response.json());

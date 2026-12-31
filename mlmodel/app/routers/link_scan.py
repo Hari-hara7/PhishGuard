@@ -1,42 +1,46 @@
-# app/routers/link_scan.py
-from fastapi import APIRouter
-from pydantic import BaseModel
-import joblib
-import os
-import re
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from app.services.analysis import MAX_URLS, Assessment, check_addresses, parse_address
 
 router = APIRouter()
 
-# Load models
-model_path = os.path.join("app", "models", "link_model.pkl")
-vectorizer_path = os.path.join("app", "models", "link_vectorizer.pkl")
 
-model = joblib.load(model_path)
-vectorizer = joblib.load(vectorizer_path)
-
-# Preprocess URL
-def preprocess_url(url: str):
-    url = url.lower()
-    url = re.sub(r"https?://", "", url)
-    url = re.sub(r"[^a-zA-Z0-9./]", "", url)
-    return url
-
-# Request model
 class LinkRequest(BaseModel):
-    url: str
+    url: str = Field(min_length=1, max_length=4096)
 
-class LinkResponse(BaseModel):
-    prediction: str
-    confidence: float
 
-@router.post("/", response_model=LinkResponse)
+class BatchRequest(BaseModel):
+    urls: list[str] = Field(min_length=1, max_length=MAX_URLS)
+
+
+class BatchRow(BaseModel):
+    index: int
+    result: Assessment | None = None
+    error: str | None = None
+
+
+@router.post("/", response_model=Assessment, response_model_exclude_none=True)
 def predict_link_legitimacy(data: LinkRequest):
-    cleaned = preprocess_url(data.url)
-    vec = vectorizer.transform([cleaned])
-    prob = model.predict_proba(vec)[0]
-    label = model.predict(vec)[0]
+    try:
+        parsed = parse_address(data.url)
+    except ValueError:
+        raise HTTPException(422, "Enter a valid HTTP or HTTPS address without credentials.")
+    return check_addresses([parsed])[0]
 
-    return {
-        "prediction": "Legit" if label == 1 else "Phishing",
-        "confidence": round(max(prob), 3)
-    }
+
+@router.post("/batch/", response_model=list[BatchRow], response_model_exclude_none=True)
+def predict_batch(data: BatchRequest):
+    """Return one row per input in order. An invalid address does not discard other results."""
+    rows, valid = [], []
+    for index, url in enumerate(data.urls):
+        row = BatchRow(index=index)
+        try:
+            valid.append((row, parse_address(url)))
+        except ValueError:
+            row.error = "Enter a valid HTTP or HTTPS URL without embedded credentials."
+        rows.append(row)
+    results = check_addresses([parsed for _, parsed in valid])
+    for (row, _), result in zip(valid, results):
+        row.result = result
+    return rows

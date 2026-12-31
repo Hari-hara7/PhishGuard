@@ -73,16 +73,18 @@ export async function record(input: RequestData, result: Result, prefs: Preferen
     prediction: result.prediction || result.status,
     user_id: uid || "anonymous",
   };
-  if (input.kind === "link") {
-    const url = new URL(address(input.url));
-    data.url = url.origin + url.pathname;
-  } else if (input.kind === "email") data.sender_domain = input.sender_domain;
-  else data.filename = input.file.name;
-  if (result.confidence !== undefined) data.confidence = result.confidence;
-  if (result.risk_score !== undefined) data.risk_score = result.risk_score;
-  if (result.risk_level) data.risk_level = result.risk_level;
-  if (kind === "link" && result.risk_level) data.threat_level = result.risk_level;
   try {
+    if (input.kind === "link") {
+      const url = new URL(address(input.url));
+      data.url = url.origin + url.pathname;
+    } else if (input.kind === "email")
+      data.sender_domain =
+        "file" in input ? result.sender_domain || "Email file" : input.sender_domain;
+    else data.filename = input.file.name;
+    if (result.confidence !== undefined) data.confidence = result.confidence;
+    if (result.risk_score !== undefined) data.risk_score = result.risk_score;
+    if (result.risk_level) data.risk_level = result.risk_level;
+    if (kind === "link" && result.risk_level) data.threat_level = result.risk_level;
     if (uid && kind !== "doc" && prefs.scanning.cloudSync) {
       await addDoc(remote(uid, kind), { ...data, timestamp: serverTimestamp() });
       return;

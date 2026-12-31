@@ -4,6 +4,8 @@ import { Page, Panel } from "@/components/ui/page";
 import { routes } from "@/lib/navigation";
 const descriptions: Record<string, string> = {
   "/link": "Check a URL without opening the site.",
+  "/batch": "Check up to 25 addresses together and export the results.",
+  "/models": "Inspect the live service, training sources and model evaluation.",
   "/email": "Analyze a message and its sender domain.",
   "/doc": "Look for suspicious text and links in PDF, DOCX and TXT files.",
   "/scanner": "Review a sender and link together, or import an email file.",

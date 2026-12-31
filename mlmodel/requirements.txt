@@ -1,12 +1,8 @@
-fastapi
+fastapi>=0.115,<1
 uvicorn
-scikit-learn
+scikit-learn==1.7.1
 joblib
-pandas
-numpy
+numpy>=1.26,<3
 python-multipart
-PyMuPDF
-python-docx
-
-
-
+PyMuPDF>=1.24
+lxml>=5.2

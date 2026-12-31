@@ -9,5 +9,5 @@ services:
     envVars:
       - key: PORT
         value: 10000
-    healthCheckPath: /
+    healthCheckPath: /health
     autoDeploy: true               # redeploy on every git push

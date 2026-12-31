@@ -1,7 +1,11 @@
 "use client";
+import Link from "next/link";
 import * as Tabs from "@radix-ui/react-tabs";
 import {
   ArrowRight,
+  ListChecks,
+  FileUp,
+  TextCursorInput,
   Link2,
   Mail,
   FileText,
@@ -28,6 +32,7 @@ import {
   names,
   takeParams,
   validUrl,
+  maxEmail,
 } from "@/lib/scan";
 import { record } from "@/lib/history";
 import { ScanResult } from "./Result";
@@ -46,6 +51,8 @@ export default function Scanner({
     [url, setUrl] = useState(""),
     [email, setEmail] = useState(blankEmail),
     [file, setFile] = useState<File | null>(null);
+  const [fileMode, setFileMode] = useState(false),
+    [eml, setEml] = useState<File | null>(null);
   const [result, setResult] = useState<Result | null>(null),
     [busy, setBusy] = useState(false),
     [auto, setAuto] = useState(false);
@@ -56,8 +63,21 @@ export default function Scanner({
     form = useRef<HTMLFormElement>(null);
   const sender = domain(email.sender);
   const valid =
-    kind === "link" ? validUrl(url) : kind === "email" ? !!sender && !!email.body.trim() : !!file;
-  const label = kind === "link" ? url.trim() : kind === "email" ? sender : file?.name || "";
+    kind === "link"
+      ? validUrl(url)
+      : kind === "email"
+        ? fileMode
+          ? !!eml
+          : !!sender && !!email.body.trim() && email.body.length <= maxEmail
+        : !!file;
+  const label =
+    kind === "link"
+      ? url.trim()
+      : kind === "email"
+        ? fileMode
+          ? eml?.name || ""
+          : sender
+        : file?.name || "";
   useEffect(() => {
     if (!fixed) return;
     const params = takeParams();
@@ -95,7 +115,9 @@ export default function Scanner({
       kind === "link"
         ? { kind, url: label }
         : kind === "email"
-          ? { kind, sender_domain: sender, text_content: email.body.trim() }
+          ? fileMode
+            ? { kind, file: eml! }
+            : { kind, sender_domain: sender, text_content: email.body.trim() }
           : { kind, file: file! };
     const request = new AbortController();
     controller.current = request;
@@ -206,7 +228,10 @@ export default function Scanner({
               kind={kind}
               restore={(entry) => {
                 if (entry.kind === "link") setUrl(entry.label);
-                else setEmail({ ...email, sender: entry.label });
+                else {
+                  setFileMode(false);
+                  setEmail({ ...email, sender: entry.label });
+                }
                 edit();
                 showHistory(false);
               }}
@@ -245,13 +270,61 @@ export default function Scanner({
                   {submitButton}
                 </div>
               ) : kind === "email" ? (
-                <EmailFields
-                  value={email}
-                  change={(v) => {
-                    edit();
-                    setEmail(v);
-                  }}
-                />
+                <>
+                  <div className="actions">
+                    <Button
+                      size="sm"
+                      aria-pressed={!fileMode}
+                      onClick={() => {
+                        if (fileMode) {
+                          edit();
+                          setFileMode(false);
+                        }
+                      }}
+                    >
+                      <TextCursorInput size={16} />
+                      Paste text
+                    </Button>
+                    <Button
+                      size="sm"
+                      aria-pressed={fileMode}
+                      onClick={() => {
+                        if (!fileMode) {
+                          edit();
+                          setFileMode(true);
+                        }
+                      }}
+                    >
+                      <FileUp size={16} />
+                      Upload .eml
+                    </Button>
+                  </div>
+                  {fileMode ? (
+                    <>
+                      <Upload
+                        disabled={busy}
+                        eml
+                        file={eml}
+                        change={(v) => {
+                          edit();
+                          setEml(v);
+                        }}
+                      />
+                      <small>
+                        Checks sender, reply address, message text and links. The entire export goes
+                        to the scanner. Attachment contents are excluded from analysis.
+                      </small>
+                    </>
+                  ) : (
+                    <EmailFields
+                      value={email}
+                      change={(v) => {
+                        edit();
+                        setEmail(v);
+                      }}
+                    />
+                  )}
+                </>
               ) : (
                 <Upload
                   disabled={busy}
@@ -268,36 +341,46 @@ export default function Scanner({
                   {kind === "link"
                     ? "Remove private details from links."
                     : kind === "email"
-                      ? "Remove sensitive details before scanning."
+                      ? fileMode
+                        ? "Only upload mail you can share."
+                        : "Remove sensitive details before scanning."
                       : "Only upload files you can share."}
                 </small>
                 {kind === "link" ? (
-                  <Modal
-                    open={help}
-                    onOpenChange={showHelp}
-                    title="How scanning works"
-                    trigger={
-                      <Button variant="ghost" size="sm">
-                        <CircleHelp size={15} />
-                        How it works
-                      </Button>
-                    }
-                  >
-                    <div className="stack">
-                      <p>
-                        PhishGuard sends your input to the analysis service for a phishing
-                        assessment. The URL scanner checks the address without opening the site.
-                      </p>
-                      <p>
-                        Email checks use the sender domain and message text. Document checks look
-                        for suspicious language and links in extracted text.
-                      </p>
-                      <p>
-                        Results can miss threats. Verify unexpected requests with the sender before
-                        acting.
-                      </p>
-                    </div>
-                  </Modal>
+                  <div className="actions gap-2">
+                    <Button asChild variant="ghost" size="sm">
+                      <Link href="/batch">
+                        <ListChecks size={16} />
+                        Batch scan
+                      </Link>
+                    </Button>
+                    <Modal
+                      open={help}
+                      onOpenChange={showHelp}
+                      title="How scanning works"
+                      trigger={
+                        <Button variant="ghost" size="sm">
+                          <CircleHelp size={15} />
+                          How it works
+                        </Button>
+                      }
+                    >
+                      <div className="stack">
+                        <p>
+                          PhishGuard sends your input to the analysis service for a phishing
+                          assessment. The URL scanner checks the address without opening the site.
+                        </p>
+                        <p>
+                          Email checks use the sender domain and message text. Document checks look
+                          for suspicious language and links in extracted text.
+                        </p>
+                        <p>
+                          Results can miss threats. Verify unexpected requests with the sender
+                          before acting.
+                        </p>
+                      </div>
+                    </Modal>
+                  </div>
                 ) : (
                   submitButton
                 )}
