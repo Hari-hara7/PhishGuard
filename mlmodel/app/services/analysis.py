@@ -34,6 +34,9 @@ class LinkSummary(BaseModel):
 class PageSummary(BaseModel):
     status: Literal["checked", "limited", "unavailable"]
     note: str
+    rendering: Literal["static", "javascript", "fallback"] = "static"
+    script_files: int = 0
+    restricted: bool = Field(default=False, exclude=True)
     forms: int | None = None
     sensitive_fields: int | None = None
     links: int | None = None

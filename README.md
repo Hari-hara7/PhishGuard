@@ -1,302 +1,80 @@
-<div align="center">
+# PhishGuard
 
-# 🛡️ PhishGuard
-### Advanced AI-Powered Phishing Protection Suite
+[![Next.js 15.5.31](https://img.shields.io/badge/Next.js-15.5.31-2563eb?style=flat-square)](phishguard/package.json)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-2563eb?style=flat-square)](mlmodel/Dockerfile)
+[![scikit-learn 1.7.1](https://img.shields.io/badge/scikit--learn-1.7.1-2563eb?style=flat-square)](mlmodel/requirements.txt)
+[![Chrome Manifest V3](https://img.shields.io/badge/Chrome-Manifest_V3-2563eb?style=flat-square)](phishguard/extension-build/manifest.json)
+[![License, all rights reserved](https://img.shields.io/badge/License-All_rights_reserved-475569?style=flat-square)](LICENSE)
 
-[![Next.js](https://img.shields.io/badge/Next.js-15.0-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=for-the-badge&logo=typescript)](https://www.typescriptlang.org/)
-[![Firebase](https://img.shields.io/badge/Firebase-9.0-orange?style=for-the-badge&logo=firebase)](https://firebase.google.com/)
-[![Python](https://img.shields.io/badge/Python-3.12-green?style=for-the-badge&logo=python)](https://python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-teal?style=for-the-badge&logo=fastapi)](https://fastapi.tiangolo.com/)
+PhishGuard checks links, emails, and documents for signs of phishing. Each result explains what the scanner found and what it couldn’t verify.
 
-*Protecting students and professionals from cyber threats with cutting-edge AI technology*
+The [sample internship offer](test_documents/PHISHING_TEST_1.txt) gives the applicant 24 hours to pay a ₹2,999 registration fee and asks for bank details. The document scanner flags the payment request, the deadline, and a suspicious link. You can review all three without opening the link.
 
-[🚀 Live Demo](https://phishguard-demo.vercel.app) • [📖 Documentation](docs/) • [🐛 Report Bug](issues/) • [💡 Feature Request](issues/)
+[Run locally](#run-locally) · [API reference](mlmodel/README.md#endpoints) · [Model evaluation](mlmodel/datasets/README.md#evaluation) · [Chrome extension](phishguard/README.md#checks-and-packaging)
 
-</div>
+## What you can check
 
----
+| Input | What PhishGuard checks |
+| --- | --- |
+| URL | Check the hostname, path, and redirect parameters. You can also inspect the public page for misleading links and risky forms. |
+| Batch of URLs | Paste up to 25 addresses or import a text file. Filter results, retry failed checks, or export a CSV that omits URL paths and queries. |
+| Email | Paste the sender and message, or upload an `.eml` file up to 2 MB. With an email file, PhishGuard also compares the sender and reply addresses and checks attachment names. |
+| Document | Upload a PDF, DOCX, or TXT file up to 10 MB. Review the extracted text and embedded links alongside the findings. |
 
-## 🌟 **What is PhishGuard?**
+The [Chrome extension](phishguard/README.md#checks-and-packaging) lets you send the current URL or a message from Gmail to the scanner.
 
-PhishGuard is a comprehensive cybersecurity platform designed specifically for **students and educational institutions**. Using advanced AI and machine learning, we provide real-time protection against phishing emails, malicious links, and sophisticated scams targeting the academic community.
+## Run locally
 
-### ✨ **Key Features**
+You’ll need **Node.js 24** and **Python 3.12**. All three trained models are included. Open two terminals in the repository root.
 
-🔗 **Smart Link Scanner** - AI-powered URL analysis with real-time threat detection  
-📧 **Email Security** - Advanced phishing email detection and filtering  
-📄 **Document Analysis** - Scan PDFs and documents for malicious content  
-🎓 **Educational Hub** - Interactive cybersecurity courses and awareness training  
-💬 **Expert Chat Support** - Real-time Q&A with cybersecurity professionals  
-📊 **University Dashboard** - Institution-wide security analytics and reporting  
-🏆 **Gamified Learning** - Points, badges, and achievements for security education  
+### 1. Start the API
 
----
+In the first terminal, create a virtual environment.
 
-## 🎯 **Problem We Solve**
-
-| Challenge | PhishGuard Solution |
-|-----------|-------------------|
-| 📈 **Rising Cyber Threats** | AI-powered real-time detection |
-| 🎓 **Vulnerable Student Population** | Targeted educational content |
-| 🏫 **Inadequate Campus Security** | Comprehensive institutional dashboards |
-| 💰 **Financial Scams** | Specialized internship/job scam detection |
-| 📱 **Mobile Vulnerabilities** | Cross-platform protection |
-
----
-
-## 🚀 **Quick Start**
-
-### Prerequisites
-- Node.js 24 for the frontend and tests
-- Python 3.12 for the analysis service
-- Firebase Account
-- Git
-
-### 1️⃣ **Clone Repository**
-```bash
-git clone https://github.com/Hari-hara7/PhishGuard.git
-cd PhishGuard
+```sh
+cd mlmodel
+python -m venv .venv
 ```
 
-### 2️⃣ **Frontend Setup (Next.js)**
-```bash
+Activate it with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux. Then install the dependencies and start FastAPI.
+
+```sh
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+The [health endpoint](http://127.0.0.1:8000/health) lists the loaded models. You can also try individual requests in the [interactive API docs](http://127.0.0.1:8000/docs).
+
+### 2. Start the web app
+
+In the second terminal, run the Next.js app.
+
+```sh
 cd phishguard
 npm ci
-# For a remote API, set NEXT_PUBLIC_SCAN_API_URL in .env.local before starting
-
-# Start development server
 npm run dev
 ```
 
-### 3️⃣ **Backend Setup (Python/FastAPI)**
-```bash
-# In another terminal, starting at the repository root
-cd mlmodel
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+Open [PhishGuard](http://localhost:3000). For a first scan, open the [document scanner](http://localhost:3000/doc/) and upload the sample offer above. Compare its findings with the [sample internship certificate](test_documents/LEGITIMATE_TEST_1.txt).
 
-# Install dependencies
-python -m pip install -r requirements.txt
+## When does PhishGuard visit a site?
 
-# Trained models are included
-python -m unittest discover -s tests -v
-python -m uvicorn app.main:app --port 8000 --no-access-log
-```
+By default, PhishGuard checks the address without visiting the site. Turn on **Check website content** to inspect a public HTTPS page. The site can log that request, so leave this off for private or one-time links.
 
-### 4️⃣ **Access Application**
-- **Frontend**: http://localhost:3000
-- **API Documentation**: http://localhost:8000/docs
-- [Batch URL scan](http://localhost:3000/batch/), [email scanner](http://localhost:3000/email/) and [document scanner](http://localhost:3000/doc/)
-- [Live model reports](http://localhost:3000/models/), [training data and attribution](mlmodel/datasets/README.md) and [API configuration](mlmodel/README.md)
+If a site builds its forms with JavaScript, leave **Render JavaScript** on. PhishGuard can fetch scripts from the same site and run them in an isolated, offline browser. Pages that depend on a login or a live data feed may still be incomplete. See [browser setup and limits](mlmodel/README.md#optional-website-inspection).
 
----
+## Reading a result
 
-## 🏗️ **Architecture**
+The risk score helps you decide what to review first. A score of 80 doesn’t mean an 80% chance of phishing. Check the findings and scan limits before acting. For example, PhishGuard can flag a suspicious attachment name, but it doesn’t open the attachment or read text inside images.
 
-```mermaid
+The [model reports](http://localhost:3000/models/) show false alarms and missed cases for each classifier. The [dataset notes](mlmodel/datasets/README.md) explain where the examples came from and how they were split for testing.
 
-%%{init: {"theme":"dark"}}%%
-graph TB
-    style A fill:#222,color:#fff
-    style B fill:#222,color:#fff
-    style C fill:#222,color:#fff
-    style D fill:#222,color:#fff
-    style E fill:#222,color:#fff
-    style F fill:#222,color:#fff
-    style G fill:#222,color:#fff
-    style H fill:#222,color:#fff
-    style I fill:#222,color:#fff
-    style J fill:#222,color:#fff
-    style K fill:#222,color:#fff
-    style L fill:#222,color:#fff
+## Accounts and privacy
 
-    A[🌐 Next.js Frontend] --> B[🔥 Firebase Auth]
-    A --> C[🗄️ Firestore Database]
-    A --> D[🤖 FastAPI Backend]
-    A --> L[🧩 Chrome Extension]
+You can scan without signing in. The app sends scan inputs to the configured FastAPI service. New history entries leave out URL queries, email bodies, and document contents. Signed-in users can pause history or change sync preferences in [Settings](http://localhost:3000/settings/).
 
-    L --> B
-    L --> C
+For development, see [Firebase setup](phishguard/FIREBASE_SETUP.md), [web app tests and builds](phishguard/README.md#checks-and-packaging), and [model training](mlmodel/README.md#rebuild-models).
 
-    D --> E[📧 Email Scanner]
-    D --> F[🔗 Link Analyzer] 
-    D --> G[📄 Document Scanner]
+## License
 
-    E --> H[🧠 AI/ML Models]
-    F --> H
-    G --> H
-
-    I[👨‍🎓 Students] --> A
-    J[👨‍🏫 Educators] --> A
-    K[🏛️ Universities] --> A
-    I --> L
-    J --> L
-    K --> L
-```
-
-### **Tech Stack**
-
-#### **Frontend**
-- **Framework**: Next.js 15 with TypeScript
-- **Styling**: Tailwind CSS
-- **UI Components**: Custom design system
-- **Authentication**: Firebase Auth
-- **Database**: Firestore
-- **Deployment**: Vercel
-
-#### **Backend**
-- **API**: FastAPI (Python)
-- **ML/AI**: scikit-learn 1.7.1
-- **Models**: Email classification, URL analysis, Document scanning
-- The scanner validates input sizes and analyzes submitted content without requesting linked sites. See the [API notes](mlmodel/README.md) before exposing it publicly.
-
----
-
-## 💰 **Revenue Model**
-
-### 📊 **Pricing Tiers**
-
-| Plan | Price | Target | Features |
-|------|-------|--------|----------|
-| 🆓 **Free** | ₹0/forever | Students | Link scanning, Email protection, Browser extension |
-| 🚀 **Pro** | ₹299/month | Individuals | Everything in Free + AI document scanning, Custom alerts |
-| 🏢 **Enterprise** | ₹2,999/year | Universities | Institution dashboards, Analytics, API access |
-
-### 💡 **Revenue Streams**
-
-1. **🔹 Freemium Model** - Free core features → Premium upgrades
-2. **🔹 University Subscriptions** - Institutional dashboards and analytics  
-3. **🔹 API Integration** - Career platform integrations (Internshala, LinkedIn)
-4. **🔹 Partnerships** - Cybersecurity company collaborations
-
----
-
-## 📚 **Features Deep Dive**
-
-### 🛡️ **AI-Powered Protection**
-- Check a single address or up to 25 URLs per batch, filter results and export a domain-only CSV.
-- Paste email text or upload an EML export to check reply domains, links and attachment names.
-- Review extracted text and links in PDFs, DOCX files and plain text.
-- Inspect the binary model prediction, contextual findings and limitations behind a scan.
-- Compare model test results, including false alarms and missed phishing samples.
-
-### 🎓 **Educational Platform**
-- **Interactive Courses**: 12+ cybersecurity modules with quizzes
-- **Gamification**: Points, badges, and leaderboards
-- **Expert Support**: Live chat with security professionals
-- **Knowledge Base**: Comprehensive security articles and guides
-
-### 🏛️ **University Dashboard**
-- **Campus-wide Analytics**: Real-time threat monitoring
-- **Student Protection**: Bulk deployment and management
-- **Incident Response**: Automated alerts and reporting
-- **Policy Management**: Custom security rules and guidelines
-
----
-
-## 🎯 **Use Cases**
-
-### 👨‍🎓 **For Students**
-- Protect against internship/job scams
-- Learn cybersecurity fundamentals
-- Get expert guidance on suspicious emails
-- Secure browsing on campus networks
-
-### 👨‍🏫 **For Educators**
-- Integrate security awareness into curriculum
-- Monitor student digital safety
-- Access teaching resources and materials
-- Track learning progress and engagement
-
-### 🏛️ **For Universities**
-- Deploy campus-wide protection
-- Monitor institution-wide threats
-- Generate compliance reports
-- Educate entire student body
-
----
-
-## 🔧 **API Endpoints**
-
-### **Link Scanner**
-```http
-POST /scan/link/
-Content-Type: application/json
-
-{
-  "url": "https://example.org"
-}
-```
-
-### **Email Analysis**
-```http
-POST /scan/email/
-Content-Type: application/json
-
-{
-  "sender_domain": "example.org",
-  "text_content": "Meeting notes will be available tomorrow."
-}
-```
-
-### **Document Scanner**
-```http
-POST /scan/doc/
-Content-Type: multipart/form-data
-
-file: document.pdf
-```
-
-See [the full API](mlmodel/README.md#endpoints) for batch requests, email files, model reports and size limits.
-
----
-
-## 🤝 **Contributing**
-
-We welcome contributions from the community! 
-
-### **Development Setup**
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-### **Contribution Guidelines**
-- Follow TypeScript/Python best practices
-- Add tests for new features
-- Update documentation
-- Ensure accessibility compliance
-
----
-
-## 📄 **License**
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 🙏 **Acknowledgments**
-
-- **Firebase** for authentication and database services
-- **Vercel** for hosting and deployment
-- **FastAPI** for the robust backend framework
-- **Tailwind CSS** for the beautiful UI components
-- **Open Source Community** for inspiration and resources
-  
-  ## 🙏 **Excel sheet**
----
-https://excalidraw.com/#room=126d80d0306f25a0d279,AN6iAVsNa5ft1YKGiZR_CA
-<div align="center">
-
-### 🌟 **Star us on GitHub if this project helped you!**
-
-[![GitHub stars](https://img.shields.io/github/stars/yourusername/PhishGuard?style=social)](https://github.com/yourusername/PhishGuard/stargazers)
-[![GitHub forks](https://img.shields.io/github/forks/yourusername/PhishGuard?style=social)](https://github.com/yourusername/PhishGuard/network)
-
-**Made with ❤️ for student cybersecurity**
-
-[Website](https://phishguard.com) • [Twitter](https://twitter.com/phishguard) • [LinkedIn](https://linkedin.com/company/phishguard)
-
-</div>
+Copyright 2025 Hariharanath. All rights reserved. See [LICENSE](LICENSE) for the terms and contact details.

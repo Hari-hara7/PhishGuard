@@ -6,6 +6,8 @@ RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 FROM python:3.12-slim
 WORKDIR /app
 COPY --from=builder /install /usr/local
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/phishguard-browsers
+RUN python -m playwright install --with-deps --only-shell chromium
 COPY app/ ./app/
 RUN useradd -m -u 1001 appuser
 USER appuser

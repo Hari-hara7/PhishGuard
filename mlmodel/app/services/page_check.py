@@ -1,4 +1,4 @@
-"""Static phishing signals only. Page text, field values and destinations stay out of results."""
+"""Phishing signals from original and rendered HTML. No page text or field values in results."""
 
 import asyncio
 import re
@@ -16,6 +16,7 @@ from app.services.analysis import (
 )
 from app.services.models import DETECTORS
 from app.services.public_page import PageUnavailable, fetch_html
+from app.services.render_page import render
 from app.utils.preprocess import domain_group, normalize_domain
 
 SECRET = re.compile(
@@ -54,8 +55,9 @@ def destination(base, raw):
         return None
 
 
-def inspect_html(content, address, host):
-    tree = html.fromstring(content, parser=html.HTMLParser(no_network=True, huge_tree=False))
+def inspect_html(content, address, host, *, snapshot=None):
+    tree = html.fromstring(content, parser=html.HTMLParser(no_network=True, huge_tree=False,
+        encoding="utf-8" if snapshot else None))
     if sum(1 for _ in tree.iter()) > 12000:
         raise PageUnavailable("The page was too complex for a bounded inspection.")
     for node in tree.xpath("//script|//style|//template|//noscript|//head/title|//*[@hidden]"):
@@ -160,13 +162,16 @@ def inspect_html(content, address, host):
             )
         )
     limits = []
-    if re.search(
+    restricted = re.search(
         r"verify (?:you are|you're) (?:a )?human|checking your browser|enable javascript (?:and cookies )?to continue|access denied|request (?:was )?blocked",
         text,
-    ):
+    )
+    if restricted:
         limits.append("The response may be a browser verification or access restriction page.")
     elif len(text) < 40 and not fields:
-        limits.append("Little readable HTML was available. The page may need JavaScript.")
+        limits.append("The rendered page still has little readable content. It may require sign-in or additional data." if snapshot else "There was too little readable text in the initial HTML.")
+    if snapshot and snapshot.incomplete:
+        limits.append("Some scripts or page requests were blocked or failed, so content may be missing.")
     if address.query or address.fragment:
         limits.append(
             "The request omitted the query and fragment, so the page may differ from the submitted link."
@@ -177,10 +182,14 @@ def inspect_html(content, address, host):
         limits.append("Embedded frames were excluded.")
     summary = PageSummary(
         status="limited" if limits else "checked",
+        rendering="javascript" if snapshot else "static",
+        script_files=snapshot.files if snapshot else 0,
+        restricted=bool(restricted),
         note=" ".join(
             [
                 *limits,
-                "Only static HTML was inspected. Scripts, linked pages and form submissions were skipped.",
+                ("Inspected the page after JavaScript ran in an offline browser. No forms were submitted or linked pages opened."
+                if snapshot else "Inspected the original HTML without running scripts, opening links or submitting forms."),
             ]
         ),
         forms=len(forms),
@@ -190,7 +199,7 @@ def inspect_html(content, address, host):
     return summary, findings
 
 
-async def assess_page(address, host, allowed=True):
+async def assess_page(address, host, allowed=True, *, render_javascript=False):
     findings = []
     try:
         if not allowed:
@@ -199,6 +208,23 @@ async def assess_page(address, host, allowed=True):
             )
         content = await fetch_html(address, host)
         page, findings = await asyncio.to_thread(inspect_html, content, address, host)
+        if render_javascript and not page.restricted:
+            try:
+                snapshot = await render(content, address, host)
+                if snapshot is not None:
+                    rendered, additional = await asyncio.to_thread(
+                        inspect_html, snapshot.markup, address, host, snapshot=snapshot
+                    )
+                    # A dynamically removed form must not erase evidence from the original HTML.
+                    for item in additional:
+                        if item not in findings:
+                            findings.append(item)
+                    page=rendered
+            except (PageUnavailable, ValueError, etree.LxmlError) as error:
+                page.status="limited"
+                page.rendering="fallback"
+                message=str(error) if isinstance(error,PageUnavailable) else "The rendered page could not be read."
+                page.note=message+" "+page.note
     except PageUnavailable as exc:
         page = PageSummary(status="unavailable", note=str(exc))
     except (OSError, ValueError, h11.ProtocolError, etree.LxmlError):

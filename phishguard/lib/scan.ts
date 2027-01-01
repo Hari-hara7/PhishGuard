@@ -3,6 +3,8 @@ export type Status = "safe" | "malicious" | "suspicious" | "inconclusive" | "fai
 type PageSummary = {
   status: "checked" | "limited" | "unavailable";
   note: string;
+  rendering?: "static" | "javascript" | "fallback";
+  script_files?: number;
   forms?: number;
   sensitive_fields?: number;
   links?: number;
@@ -29,7 +31,7 @@ export type Result = {
   error?: string;
 };
 export type RequestData =
-  | { kind: "link"; url: string; inspectPage?: boolean }
+  | { kind: "link"; url: string; inspectPage?: boolean; renderJavaScript?: boolean }
   | { kind: "email"; text_content: string; sender_domain: string }
   | { kind: "doc"; file: File }
   | { kind: "email"; file: File };
@@ -123,7 +125,7 @@ function isStatus(value: unknown): value is Status {
 }
 function parsePage(value: unknown): PageSummary | undefined {
   if (!value || typeof value !== "object") return;
-  const { status, note, forms, sensitive_fields, links } = value as PageSummary;
+  const { status, note, forms, sensitive_fields, links, rendering, script_files } = value as PageSummary;
   if (typeof note !== "string" || !note.trim()) return;
   if (status === "unavailable") return { status, note };
   if (
@@ -132,7 +134,10 @@ function parsePage(value: unknown): PageSummary | undefined {
       (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
     )
   )
-    return { status, note, forms, sensitive_fields, links };
+    return { status, note, forms, sensitive_fields, links,
+      ...(rendering==="static"||rendering==="javascript"||rendering==="fallback"?{rendering}:{}),
+      ...(typeof script_files==="number"&&Number.isSafeInteger(script_files)&&script_files>=0?{script_files}:{})
+    };
 }
 export function parseResult(raw: unknown): Result {
   const data = raw as Record<string, unknown>;
@@ -213,7 +218,10 @@ export async function analyze(input: RequestData, signal: AbortSignal): Promise<
         ? { body: form }
         : {
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(input.kind === "link" ? { url: input.url } : payload),
+            body: JSON.stringify(input.kind === "link" ? {
+              url: input.url,
+              ...(checkPage && input.renderJavaScript ? {render_javascript:true} : {}),
+            } : payload),
           }),
     });
     if (!response.ok) {

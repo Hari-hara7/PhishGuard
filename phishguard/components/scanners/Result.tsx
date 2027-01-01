@@ -41,6 +41,7 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
     statusLabels[r.status],
     ...metrics,
     r.page && "Website content · " + r.page.status,
+    r.page?.rendering==="javascript" && "JavaScript rendered",
     r.verdict,
     ...(r.warnings || []),
     ...(r.links || []).map((link) => link.hostname + " · " + statusLabels[link.status]),
@@ -82,7 +83,7 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
             <h3>Website content</h3>
             <Badge tone={r.page.status === "checked" ? "neutral" : "warning"}>
               {r.page.status === "checked"
-                ? "HTML checked"
+                ? r.page.rendering==="javascript"?"JavaScript rendered":"HTML checked"
                 : r.page.status === "limited"
                   ? "Partial check"
                   : "Address only"}
@@ -93,6 +94,9 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
               <Badge>Forms · {r.page.forms}</Badge>
               <Badge>Sensitive fields · {r.page.sensitive_fields}</Badge>
               <Badge>Links examined · {r.page.links}</Badge>
+              {r.page.rendering==="javascript" && r.page.status==="limited" && <Badge>JavaScript rendered</Badge>}
+              {r.page.rendering==="javascript" && !!r.page.script_files && <Badge>Script files · {r.page.script_files}</Badge>}
+              {r.page.rendering==="fallback" && <Badge tone="warning">HTML only</Badge>}
             </div>
           )}
           <p className="small mt-3">{r.page.note}</p>

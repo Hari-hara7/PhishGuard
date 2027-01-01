@@ -54,6 +54,7 @@ export default function Scanner({
   const [fileMode, setFileMode] = useState(false),
     [eml, setEml] = useState<File | null>(null);
   const [inspectPage, setInspectPage] = useState(false);
+  const [renderJavaScript, setRenderJavaScript] = useState(true);
   const [result, setResult] = useState<Result | null>(null),
     [busy, setBusy] = useState(false),
     [auto, setAuto] = useState(false);
@@ -114,7 +115,7 @@ export default function Scanner({
     if (!valid || controller.current) return;
     const data: RequestData =
       kind === "link"
-        ? { kind, url: label, inspectPage }
+        ? { kind, url: label, inspectPage, renderJavaScript }
         : kind === "email"
           ? fileMode
             ? { kind, file: eml! }
@@ -280,7 +281,7 @@ export default function Scanner({
                       label="Check website content"
                       note={
                         inspectPage
-                          ? "The scanner will request this public HTTPS page without cookies, query parameters or fragments. The site can log the visit. Avoid private or one-time links."
+                          ? "The site can log the visit. Requests omit cookies, queries and fragments. Avoid private or one-time links."
                           : "Optional check for misleading links and suspicious forms."
                       }
                       checked={inspectPage}
@@ -289,6 +290,12 @@ export default function Scanner({
                         setInspectPage(event.target.checked);
                       }}
                     />
+                      {inspectPage && <Choice
+                        label="Render JavaScript"
+                        note="Load scripts from this site and check the forms and links they create in an isolated browser."
+                        checked={renderJavaScript}
+                        onChange={event=>{edit();setRenderJavaScript(event.target.checked)}}
+                      />}
                   </div>
                 </>
               ) : kind === "email" ? (
@@ -393,9 +400,10 @@ export default function Scanner({
                           assessment. By default, URL scans analyze the address alone.
                         </p>
                         <p>
-                          Check website content requests one public HTTPS page and examines its
-                          HTML. It skips redirects, scripts and form submissions. The site can see
-                          the request.
+                          Website content checks inspect a public HTTPS page. JavaScript rendering
+                          can also fetch up to eight scripts from the same site and run them in
+                          an offline browser. PhishGuard skips redirects and form submissions.
+                          The site can log these requests.
                         </p>
                         <p>
                           Email checks use the sender domain and message text. Document checks look
@@ -419,7 +427,7 @@ export default function Scanner({
               {kind === "doc"
                 ? "Uploading and analyzing document text…"
                 : kind === "link" && inspectPage
-                  ? "Checking the address and requesting the public page…"
+                  ? renderJavaScript ? "Checking the page and looking for content added by JavaScript…" : "Checking the address and requesting the public page…"
                   : "Waiting for the analysis service…"}
             </div>
           )}

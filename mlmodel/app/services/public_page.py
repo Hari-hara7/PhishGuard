@@ -1,4 +1,4 @@
-"""One bounded public HTTPS GET. Only the opt-in page route uses this transport."""
+"""Bounded HTTPS transport for the opt-in page check and same-origin script files."""
 
 import asyncio
 import ipaddress
@@ -14,7 +14,9 @@ import certifi
 import h11
 
 MAX_HTML = 512 * 1024
-MAX_WIRE = MAX_HTML + 65536
+MAX_SCRIPT = 1536 * 1024
+JS_TYPES = {b"text/javascript", b"application/javascript", b"application/x-javascript", b"text/ecmascript", b"application/ecmascript"}
+HTML_TYPES = {b"text/html", b"application/xhtml+xml"}
 TIMEOUT = 8
 TLS = ssl.create_default_context()
 TLS.load_verify_locations(cafile=certifi.where())
@@ -72,7 +74,8 @@ async def resolve_public(host: str) -> str:
     return str(addresses[0])
 
 
-async def read_html(reader, conn: h11.Connection) -> bytes:
+async def read_html(reader, conn: h11.Connection, *, script=False) -> bytes:
+    limit = MAX_SCRIPT if script else MAX_HTML
     body = bytearray()
     received = 0
     while True:
@@ -80,7 +83,7 @@ async def read_html(reader, conn: h11.Connection) -> bytes:
         if event is h11.NEED_DATA:
             data = await reader.read(16384)
             received += len(data)
-            if received > MAX_WIRE:
+            if received > limit + 65536:
                 raise PageUnavailable("The page exceeds the download limit.")
             conn.receive_data(data)
         elif isinstance(event, h11.Response):
@@ -93,16 +96,16 @@ async def read_html(reader, conn: h11.Connection) -> bytes:
             headers = dict(event.headers)
             mime = headers.get(b"content-type", b"").split(b";")[0].strip().lower()
             if (
-                mime not in (b"text/html", b"application/xhtml+xml")
+                mime not in (JS_TYPES if script else HTML_TYPES)
                 or headers.get(b"content-encoding", b"identity").lower() != b"identity"
                 or b"attachment" in headers.get(b"content-disposition", b"").lower()
             ):
                 raise PageUnavailable("Only uncompressed HTML pages can be inspected.")
-            if int(headers.get(b"content-length", b"0")) > MAX_HTML:
-                raise PageUnavailable("The page exceeds the 512 KB inspection limit.")
+            if int(headers.get(b"content-length", b"0")) > limit:
+                raise PageUnavailable("The response exceeds the inspection limit.")
         elif isinstance(event, h11.Data):
-            if len(body) + len(event.data) > MAX_HTML:
-                raise PageUnavailable("The page exceeds the 512 KB inspection limit.")
+            if len(body) + len(event.data) > limit:
+                raise PageUnavailable("The response exceeds the inspection limit.")
             body.extend(event.data)
         elif isinstance(event, h11.EndOfMessage):
             if not body.strip():
@@ -112,7 +115,7 @@ async def read_html(reader, conn: h11.Connection) -> bytes:
             raise PageUnavailable("The site did not return a readable public page.")
 
 
-async def fetch_html(address, host: str) -> bytes:
+async def fetch_html(address, host: str, *, script=False) -> bytes:
     suffix = host.rsplit(".", 1)[-1]
     if (
         address.scheme != "https"
@@ -121,7 +124,9 @@ async def fetch_html(address, host: str) -> bytes:
         or not re.fullmatch("[a-z]{2,63}", suffix)
         or suffix in LOCAL_SUFFIXES
         or not address.hostname.isascii()
+        or address.hostname.rstrip(".") != host
         or address.username is not None
+        or (script and not address.path.lower().endswith((".js", ".mjs")))
         or not re.fullmatch("[a-z0-9.-]+", host)
     ):
         raise PageUnavailable(
@@ -130,9 +135,10 @@ async def fetch_html(address, host: str) -> bytes:
     now = time.monotonic()
     while recent and recent[0] <= now - 60:
         recent.popleft()
-    if slots.locked() or len(recent) >= 20:
-        raise PageUnavailable("Page checks are busy. Try again in a minute.")
-    recent.append(now)
+    if not script:
+        if slots.locked() or len(recent) >= 20:
+            raise PageUnavailable("Page checks are busy. Try again in a minute.")
+        recent.append(now)
     # Send only the path. Query strings and fragments can contain personal tokens.
     path = quote(address.path or "/", safe="/%:@!$&'()*+,;=-._~")
     if not path.startswith("/") or path.startswith("//"):
@@ -149,14 +155,14 @@ async def fetch_html(address, host: str) -> bytes:
                 target=path.encode("ascii"),
                 headers=[
                     ("Host", host),
-                    ("Accept", "text/html,application/xhtml+xml"),
+                    ("Accept", "text/javascript,application/javascript" if script else "text/html,application/xhtml+xml"),
                     ("Accept-Encoding", "identity"),
-                    ("User-Agent", "PhishGuard/3.1 page check"),
+                    ("User-Agent", "PhishGuard/3.2 page check"),
                     ("Connection", "close"),
                 ],
             )
             writer.write(conn.send(request) + conn.send(h11.EndOfMessage()))
             await writer.drain()
-            return await read_html(reader, conn)
+            return await read_html(reader, conn, script=script)
         finally:
             writer.close()

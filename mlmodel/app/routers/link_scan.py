@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from app.services.analysis import MAX_URLS, Assessment, check_addresses, parse_address
 from app.services.page_check import assess_page
@@ -10,6 +10,10 @@ router = APIRouter()
 
 class LinkRequest(BaseModel):
     url: str = Field(min_length=1, max_length=4096)
+
+
+class PageRequest(LinkRequest):
+    render_javascript: StrictBool = False
 
 
 class BatchRequest(BaseModel):
@@ -35,12 +39,12 @@ def predict_link_legitimacy(data: LinkRequest):
 
 
 @router.post("/page/", response_model=Assessment, response_model_exclude_none=True)
-async def inspect_page(data: LinkRequest, request: Request):
-    """Explicitly request a static HTML check for one public HTTPS URL."""
+async def inspect_page(data: PageRequest, request: Request):
+    """Check a public HTTPS page, optionally rendering its JavaScript offline."""
     allowed = permitted(
         request.headers.get("origin"), request.client.host if request.client else None
     )
-    return await assess_page(*validated(data), allowed=allowed)
+    return await assess_page(*validated(data), allowed=allowed, render_javascript=data.render_javascript)
 
 
 @router.post("/batch/", response_model=list[BatchRow], response_model_exclude_none=True)

@@ -12,7 +12,7 @@ from app.services.models import DETECTORS
 app = FastAPI(
     title="PhishGuard analysis API",
     description="URL, email and document assessments with optional public HTTPS page checks",
-    version="3.1.0",
+    version="3.2.0",
 )
 
 

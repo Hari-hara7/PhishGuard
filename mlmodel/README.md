@@ -17,7 +17,7 @@ Use [interactive API documentation](http://127.0.0.1:8000/docs) to inspect reque
 | GET /health | Loaded artifacts and API version. Startup requires working model and vectorizer pairs. |
 | GET /models | Dataset counts, evaluation, versions and limits |
 | POST /scan/link/ | JSON with a single `url` of up to 4,096 characters |
-| POST /scan/link/page/ | Explicit single-page inspection. Same URL payload, plus a `page` summary in the response |
+| POST /scan/link/page/ | A public HTTPS `url` and optional `render_javascript` boolean. The response includes a `page` summary. |
 | POST /scan/link/batch/ | JSON with an array `urls` of 1 to 25 addresses. Each row carries its original zero-based index and a result or error. |
 | POST /scan/email/ | JSON with `sender_domain` and `text_content` up to 100,000 characters |
 | POST /scan/email/file/ | Multipart `file` with an EML message up to 2 MiB and 100 MIME parts. Requires a sender and readable body. |
@@ -27,9 +27,36 @@ Send Content-Length with POST requests. Only the explicit page inspection endpoi
 
 ## Optional website inspection
 
-The scanner requests one public HTTPS page on port 443. It resolves IPv4 addresses once, rejects non-public answers and connects to a checked address with TLS hostname verification. The site can log the request path and the server's network address. Avoid private and one-time links. Queries, fragments, credentials and cookies are excluded. Redirects, scripts, linked resources and form submissions are skipped.
+Use **Check website content** in the URL scanner to inspect a public HTTPS page. The web app enables **Render JavaScript** when you choose this option. Direct API requests default to static HTML. To request rendering, send this JSON to `POST /scan/link/page/`.
 
-The service accepts up to 512 KiB of uncompressed HTML with an eight-second network timeout, at most three concurrent requests and twenty attempts per minute per worker. The response reports HTML form, sensitive field and link counts plus findings. The URL model itself is unchanged. The page status is `checked`, `limited` or `unavailable`. Incomplete checks can raise warnings but cannot produce a safe verdict.
+```json
+{
+  "url": "https://example.org/",
+  "render_javascript": true
+}
+```
+
+### Browser setup
+
+Windows uses an installed copy of Chrome by default. On macOS and Linux, install Chromium in the same Python environment as the API.
+
+```sh
+python -m playwright install chromium
+```
+
+Set `PHISHGUARD_BROWSER` to `chrome`, `msedge` or `chromium` to select an installed browser. Restart the API after changing the environment. If the host cannot launch a sandboxed browser, the scanner keeps the original HTML findings and marks the check as limited. Set `PHISHGUARD_JS_RENDERING=0` to disable rendering.
+
+### What the site sees
+
+The server requests the page over HTTPS on port 443. With rendering enabled, it can also request up to eight JavaScript files declared in the original HTML and hosted on the same origin. Each request checks the public IPv4 destination and verifies the TLS hostname. The site can log the path and the server's network address. Avoid private and one-time links. The scanner omits cookies, queries and fragments.
+
+The browser renders a copy of the page offline. It can run inline scripts and the downloaded files. It cannot load additional data from the site, follow links or submit forms. A page that relies on third-party scripts, a live API or a signed-in session may stay incomplete.
+
+### Reading the page summary
+
+`page.rendering` identifies the source of the findings. The values are `static` for the original HTML, `javascript` for a rendered page and `fallback` when the browser could not finish. The response includes form, sensitive field and link counts when available. Check `page.status` and `page.note` for limits. A limited or unavailable inspection cannot produce a safe verdict.
+
+The service accepts up to 512 KiB of uncompressed HTML with an eight-second network timeout. Each worker allows up to three concurrent downloads, twenty page attempts per minute and one rendering job at a time.
 
 Local clients can use the page check from localhost or loopback on ports 3000 and 3001. To disable it, set `PHISHGUARD_PAGE_CHECKS=0`. For deployed web clients configure `PHISHGUARD_PAGE_ORIGINS` with exact comma-separated origins and include them in your CORS configuration. Origin checks are not authentication. Before enabling public traffic, configure access control, per-client quotas and network egress restrictions at the hosting boundary. See the [OWASP SSRF prevention guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
 

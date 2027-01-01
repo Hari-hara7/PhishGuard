@@ -29,6 +29,13 @@ test("page inspection is opt-in and never labels an incomplete check safe", asyn
   assert(calls[1][0].endsWith("/scan/link/page/"));
   assert.deepEqual(calls[1][1], { url: input.url });
   assert.deepEqual(result.page, page);
+  await analyze({...input,renderJavaScript:true},signal);
+  assert(calls[2][0].endsWith("/scan/link/"));
+  assert.deepEqual(calls[2][1],{url:input.url});
+  await analyze({...input,inspectPage:true,renderJavaScript:true},signal);
+  assert.deepEqual(calls[3][1],{url:input.url,render_javascript:true});
+  const rendered = {...page,rendering:"javascript",script_files:2};
+  assert.deepEqual(parseResult({prediction:"Legit",page:rendered}).page,rendered);
   for (const status of ["limited", "unavailable", "unknown"]) {
     assert.equal(
       parseResult({ prediction: "Legit", page: { ...page, status } }).status,
