@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useAccount } from "@/components/layout/Account";
 import { Button } from "@/components/ui/button";
-import { Modal, Notice, Confirm } from "@/components/ui/controls";
+import { Choice, Modal, Notice, Confirm } from "@/components/ui/controls";
 import { UrlField } from "@/components/LinkScanForm";
 import { EmailFields, blankEmail } from "@/components/EmailScanForm";
 import { Upload } from "@/components/DocumentScanForm";
@@ -53,12 +53,13 @@ export default function Scanner({
     [file, setFile] = useState<File | null>(null);
   const [fileMode, setFileMode] = useState(false),
     [eml, setEml] = useState<File | null>(null);
+  const [inspectPage, setInspectPage] = useState(false);
   const [result, setResult] = useState<Result | null>(null),
     [busy, setBusy] = useState(false),
     [auto, setAuto] = useState(false);
   const [history, showHistory] = useState(false),
     [help, showHelp] = useState(false);
-  const { user, prefs, loading, prefsError, authenticate } = useAccount();
+  const { user, prefs, loading, deviceOnly, authenticate } = useAccount();
   const controller = useRef<AbortController | null>(null),
     form = useRef<HTMLFormElement>(null);
   const sender = domain(email.sender);
@@ -113,7 +114,7 @@ export default function Scanner({
     if (!valid || controller.current) return;
     const data: RequestData =
       kind === "link"
-        ? { kind, url: label }
+        ? { kind, url: label, inspectPage }
         : kind === "email"
           ? fileMode
             ? { kind, file: eml! }
@@ -129,7 +130,7 @@ export default function Scanner({
       if (controller.current !== request) return;
       setResult(assessment);
       if (assessment.status !== "failed") {
-        if (!loading && !prefsError) void record(data, assessment, prefs, user?.uid);
+        if (!loading) void record(data, assessment, prefs, user?.uid);
         else toast.info("Scan complete. History is unavailable until settings load.");
         if (["malicious", "suspicious"].includes(assessment.status)) {
           if (prefs.notifications.threatDetected)
@@ -171,6 +172,7 @@ export default function Scanner({
         value={kind}
         onValueChange={(v) => {
           edit();
+          setInspectPage(false);
           select(v as Kind);
         }}
         activationMode="manual"
@@ -227,8 +229,10 @@ export default function Scanner({
             <HistoryList
               kind={kind}
               restore={(entry) => {
-                if (entry.kind === "link") setUrl(entry.label);
-                else {
+                if (entry.kind === "link") {
+                  setInspectPage(false);
+                  setUrl(entry.label);
+                } else {
                   setFileMode(false);
                   setEmail({ ...email, sender: entry.label });
                 }
@@ -259,16 +263,34 @@ export default function Scanner({
           >
             <fieldset className="stack" disabled={busy}>
               {kind === "link" ? (
-                <div className="url-line">
-                  <UrlField
-                    value={url}
-                    change={(v) => {
-                      edit();
-                      setUrl(v);
-                    }}
-                  />
-                  {submitButton}
-                </div>
+                <>
+                  <div className="url-line">
+                    <UrlField
+                      value={url}
+                      change={(v) => {
+                        edit();
+                        setUrl(v);
+                        if (!v) setInspectPage(false);
+                      }}
+                    />
+                    {submitButton}
+                  </div>
+                  <div className="page-inspection">
+                    <Choice
+                      label="Check website content"
+                      note={
+                        inspectPage
+                          ? "The scanner will request this public HTTPS page without cookies, query parameters or fragments. The site can log the visit. Avoid private or one-time links."
+                          : "Optional check for misleading links and suspicious forms."
+                      }
+                      checked={inspectPage}
+                      onChange={(event) => {
+                        edit();
+                        setInspectPage(event.target.checked);
+                      }}
+                    />
+                  </div>
+                </>
               ) : kind === "email" ? (
                 <>
                   <div className="actions">
@@ -368,7 +390,12 @@ export default function Scanner({
                       <div className="stack">
                         <p>
                           PhishGuard sends your input to the analysis service for a phishing
-                          assessment. The URL scanner checks the address without opening the site.
+                          assessment. By default, URL scans analyze the address alone.
+                        </p>
+                        <p>
+                          Check website content requests one public HTTPS page and examines its
+                          HTML. It skips redirects, scripts and form submissions. The site can see
+                          the request.
                         </p>
                         <p>
                           Email checks use the sender domain and message text. Document checks look
@@ -391,12 +418,21 @@ export default function Scanner({
             <div role="status" className="small mt-4">
               {kind === "doc"
                 ? "Uploading and analyzing document text…"
-                : "Waiting for the analysis service…"}
+                : kind === "link" && inspectPage
+                  ? "Checking the address and requesting the public page…"
+                  : "Waiting for the analysis service…"}
             </div>
           )}
-          {prefsError && (
+          {deviceOnly && (
             <div className="mt-4">
-              <Notice tone="warning">Settings unavailable. New scans won’t be saved.</Notice>
+              <Notice tone="info">
+                {prefs.privacy.saveHistory && !prefs.privacy.anonymousMode
+                  ? "History is saved on this device only."
+                  : "History is paused on this device."}{" "}
+                <Link className="underline" href="/settings">
+                  Manage settings
+                </Link>
+              </Notice>
             </div>
           )}
         </Tabs.Content>

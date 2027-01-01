@@ -40,6 +40,7 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
     r.hostname || r.sender_domain || (label.includes("://") ? "URL scan" : label),
     statusLabels[r.status],
     ...metrics,
+    r.page && "Website content · " + r.page.status,
     r.verdict,
     ...(r.warnings || []),
     ...(r.links || []).map((link) => link.hostname + " · " + statusLabels[link.status]),
@@ -73,6 +74,28 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
           {metrics.map((m) => (
             <Badge key={String(m)}>{m}</Badge>
           ))}
+        </div>
+      )}
+      {r.page && (
+        <div className="page-review">
+          <div className="between">
+            <h3>Website content</h3>
+            <Badge tone={r.page.status === "checked" ? "neutral" : "warning"}>
+              {r.page.status === "checked"
+                ? "HTML checked"
+                : r.page.status === "limited"
+                  ? "Partial check"
+                  : "Address only"}
+            </Badge>
+          </div>
+          {r.page.status !== "unavailable" && (
+            <div className="actions mt-3">
+              <Badge>Forms · {r.page.forms}</Badge>
+              <Badge>Sensitive fields · {r.page.sensitive_fields}</Badge>
+              <Badge>Links examined · {r.page.links}</Badge>
+            </div>
+          )}
+          <p className="small mt-3">{r.page.note}</p>
         </div>
       )}
       {!!r.findings?.length ? (
@@ -125,13 +148,15 @@ export function ScanResult({ result: r, label }: { result: Result; label: string
           </ul>
         </div>
       )}
-      {!!r.limitations?.length && (
+      {!!r.limitations?.some((item) => item !== r.page?.note) && (
         <div>
           <h3>Scan limits</h3>
           <ul className="list-disc pl-5 text-sm mt-2">
-            {r.limitations.map((v, i) => (
-              <li key={i}>{v}</li>
-            ))}
+            {r.limitations
+              .filter((item) => item !== r.page?.note)
+              .map((v, i) => (
+                <li key={i}>{v}</li>
+              ))}
           </ul>
         </div>
       )}

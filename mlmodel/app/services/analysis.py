@@ -31,6 +31,14 @@ class LinkSummary(BaseModel):
     risk_score: int
 
 
+class PageSummary(BaseModel):
+    status: Literal["checked", "limited", "unavailable"]
+    note: str
+    forms: int | None = None
+    sensitive_fields: int | None = None
+    links: int | None = None
+
+
 class Assessment(BaseModel):
     prediction: str
     confidence: float
@@ -44,6 +52,7 @@ class Assessment(BaseModel):
     indicators: dict[str, list[str]]
     findings: list[Evidence]
     links: list[LinkSummary] = Field(default_factory=list)
+    page: PageSummary | None = None
     hostname: str | None = None
     sender_domain: str | None = None
     extracted_text: str | None = None
@@ -153,7 +162,7 @@ def parse_address(value: str, embedded=False):
     return address, parse_host(address.hostname, allow_local=True)
 
 
-def link_checks(address, host, probability):
+def link_checks(address, host, probability, *, page=None, page_findings=()):
     findings = []
     unusual = host == "localhost" or host.endswith((".test", ".invalid", ".example", ".local"))
     try:
@@ -207,11 +216,23 @@ def link_checks(address, host, probability):
                 "Domain model", "The hostname resembles patterns in the phishing training set."
             )
         )
-    limits = ["Only the address was analyzed. No site was opened and no redirects were followed."]
+    if page is None:
+        limits = [
+            "Only the address was analyzed. No site was opened and no redirects were followed."
+        ]
+    else:
+        findings.extend(page_findings)
+        limits = [page.note]
     if unusual:
         limits.append("Local, reserved and numeric addresses have limited training coverage.")
     return assess(
-        "link", probability, findings, insufficient=unusual, hostname=host, limitations=limits
+        "link",
+        probability,
+        findings,
+        insufficient=unusual or (page is not None and page.status != "checked"),
+        hostname=host,
+        limitations=limits,
+        page=page,
     )
 
 

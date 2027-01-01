@@ -3,7 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Page, Panel } from "@/components/ui/page";
 import { routes } from "@/lib/navigation";
 const descriptions: Record<string, string> = {
-  "/link": "Check a URL without opening the site.",
+  "/link": "Check a web address and optionally inspect the page for phishing signs.",
   "/batch": "Check up to 25 addresses together and export the results.",
   "/models": "Inspect the live service, training sources and model evaluation.",
   "/email": "Analyze a message and its sender domain.",

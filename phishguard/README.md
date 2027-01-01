@@ -10,7 +10,7 @@ Run the Python API from `../mlmodel` with its dependencies installed. Use scikit
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Set `NEXT_PUBLIC_SCAN_API_URL` to the service origin before building for another environment. The three POST endpoints are `/scan/link/`, `/scan/email/` and `/scan/doc/`. The browser accepts PDF, DOCX and TXT documents up to 10 MB. The combined scanner uses local pattern checks.
+Set `NEXT_PUBLIC_SCAN_API_URL` to the service origin before building for another environment. For Docker, pass it as a build argument. Use the [API guide](../mlmodel/README.md) for single and batch URLs, email text, EML files, document scans and model reports. The combined scanner uses local pattern checks.
 
 ## Accounts and data
 
@@ -25,7 +25,7 @@ New history records omit URL queries, fragments, message bodies and document con
 - `npm run typecheck` checks TypeScript.
 - `npm run lint` checks the app with ESLint.
 - `npm test` exercises input, response and preference handling with Node 22.6 or later.
-- `npm run build` exports the static site to `out/`. Serve that folder with a static HTTP server.
+- `npm run build` exports the static site to `out/`. Use `npm start` to serve the export on port 3000 or `npm start -- --listen 3001` to run alongside the development server. Static hosting providers should use `phishguard` as the project root and `out` as the output directory.
 - Run `python scripts/package_extension.py` after editing the extension and before building the site. This refreshes both ZIP files using the current manifest and runtime assets.
 
 Load the extracted folder containing `manifest.json` through Chrome’s **Load unpacked** action. The optional Gemini integration uses Chrome session storage. Never embed a provider key in the extension bundle.

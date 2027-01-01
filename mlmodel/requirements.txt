@@ -1,5 +1,7 @@
 fastapi>=0.115,<1
 uvicorn
+h11>=0.16,<1
+certifi>=2025.1.31
 scikit-learn==1.7.1
 joblib
 numpy>=1.26,<3

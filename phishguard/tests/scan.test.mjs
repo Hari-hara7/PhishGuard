@@ -1,7 +1,45 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { analyze, classify, domain, parseResult, validUrl } from "../lib/scan.ts";
-import { preferences } from "../lib/preferences.ts";
+import {
+  defaults,
+  devicePreferences,
+  preferences,
+  readCloudPreferences,
+} from "../lib/preferences.ts";
+
+test("page inspection is opt-in and never labels an incomplete check safe", async (t) => {
+  const calls = [];
+  const page = {
+    status: "checked",
+    note: "Static HTML only",
+    forms: 1,
+    sensitive_fields: 1,
+    links: 2,
+  };
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push([url, JSON.parse(options.body)]);
+    return Response.json({ prediction: "Legit", page: url.endsWith("/page/") ? page : undefined });
+  });
+  const input = { kind: "link", url: "https://example.org" };
+  const signal = new AbortController().signal;
+  await analyze(input, signal);
+  const result = await analyze({ ...input, inspectPage: true }, signal);
+  assert(calls[0][0].endsWith("/scan/link/"));
+  assert(calls[1][0].endsWith("/scan/link/page/"));
+  assert.deepEqual(calls[1][1], { url: input.url });
+  assert.deepEqual(result.page, page);
+  for (const status of ["limited", "unavailable", "unknown"]) {
+    assert.equal(
+      parseResult({ prediction: "Legit", page: { ...page, status } }).status,
+      "inconclusive",
+    );
+  }
+  assert.equal(
+    parseResult({ prediction: "Legit", page: { ...page, links: -1 } }).status,
+    "inconclusive",
+  );
+});
 
 test("only recognized benign model labels can produce a safe result", () => {
   for (const label of ["Safe", "Legit", "Legitimate"]) assert.equal(classify(label), "safe");
@@ -95,4 +133,50 @@ test("applies old settings and rejects malformed preference imports", () => {
   assert.equal(preferences({ privacy: { saveHistory: false } }, true).privacy.saveHistory, false);
   assert.throws(() => preferences({ privacy: { saveHistory: "yes" } }, true));
   assert.throws(() => preferences({}, true));
+});
+
+test("settings prefer the dedicated document and preserve privacy choices", async () => {
+  const state = await readCloudPreferences(
+    async () => ({ privacy: { saveHistory: false, anonymousMode: true } }),
+    async () => assert.fail("No account read needed"),
+  );
+  assert.equal(state.source, "settings");
+  assert.equal(state.prefs.privacy.saveHistory, false);
+  assert.equal(state.prefs.privacy.anonymousMode, true);
+});
+
+const denied = async () => {
+  throw Object.assign(new Error("Access denied"), { code: "permission-denied" });
+};
+test("older owner rules can save preferences and restore them after a rules upgrade", async () => {
+  const account = async () => ({
+    appearance: { compactMode: true },
+    privacy: { saveHistory: false },
+  });
+  const legacy = await readCloudPreferences(denied, account);
+  assert.equal(legacy.source, "account");
+  assert.equal(legacy.prefs.privacy.saveHistory, false);
+  const restored = await readCloudPreferences(async () => undefined, account);
+  assert.equal(restored.source, "settings");
+  assert.deepEqual(restored.prefs, legacy.prefs);
+  const firstLogin = await readCloudPreferences(async () => undefined, denied);
+  assert.deepEqual(firstLogin, { source: "settings", prefs: defaults });
+});
+
+test("cloud failures never silently enable history or switch paths on network errors", async () => {
+  await assert.rejects(readCloudPreferences(denied, denied), /Access denied/);
+  await assert.rejects(
+    readCloudPreferences(
+      async () => {
+        throw Error("Offline");
+      },
+      async () => defaults,
+    ),
+    /Offline/,
+  );
+  assert.equal(devicePreferences().privacy.saveHistory, false);
+  const privateMode = preferences({ privacy: { anonymousMode: true } });
+  assert.equal(devicePreferences(privateMode).privacy.anonymousMode, true);
+  assert.equal(devicePreferences(defaults).scanning.cloudSync, false);
+  assert.equal(defaults.scanning.cloudSync, true);
 });

@@ -1,7 +1,15 @@
 export type Kind = "link" | "email" | "doc";
 export type Status = "safe" | "malicious" | "suspicious" | "inconclusive" | "failed";
+type PageSummary = {
+  status: "checked" | "limited" | "unavailable";
+  note: string;
+  forms?: number;
+  sensitive_fields?: number;
+  links?: number;
+};
 export type Result = {
   status: Status;
+  page?: PageSummary;
   prediction?: string;
   confidence?: number;
   risk_level?: string;
@@ -21,7 +29,7 @@ export type Result = {
   error?: string;
 };
 export type RequestData =
-  | { kind: "link"; url: string }
+  | { kind: "link"; url: string; inspectPage?: boolean }
   | { kind: "email"; text_content: string; sender_domain: string }
   | { kind: "doc"; file: File }
   | { kind: "email"; file: File };
@@ -113,6 +121,19 @@ function score(value: unknown) {
 function isStatus(value: unknown): value is Status {
   return typeof value === "string" && Object.hasOwn(statusLabels, value);
 }
+function parsePage(value: unknown): PageSummary | undefined {
+  if (!value || typeof value !== "object") return;
+  const { status, note, forms, sensitive_fields, links } = value as PageSummary;
+  if (typeof note !== "string" || !note.trim()) return;
+  if (status === "unavailable") return { status, note };
+  if (
+    (status === "checked" || status === "limited") &&
+    [forms, sensitive_fields, links].every(
+      (n) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0,
+    )
+  )
+    return { status, note, forms, sensitive_fields, links };
+}
 export function parseResult(raw: unknown): Result {
   const data = raw as Record<string, unknown>;
   const prediction = string(data?.prediction);
@@ -147,11 +168,16 @@ export function parseResult(raw: unknown): Result {
       )
     : [];
   const derived = classify(prediction, risk_level);
+  const page = parsePage(data.page);
   const status =
     isStatus(data.status) && data.status !== "safe" && derived !== "failed" ? data.status : derived;
   return {
     prediction,
-    status,
+    status:
+      status === "safe" && data.page != null && page?.status !== "checked"
+        ? "inconclusive"
+        : status,
+    page,
     findings,
     links,
     limitations: strings(data.limitations),
@@ -171,7 +197,10 @@ export function parseResult(raw: unknown): Result {
 }
 export async function analyze(input: RequestData, signal: AbortSignal): Promise<Result> {
   const { kind, ...payload } = input;
-  const path = "/scan/" + kind + ("file" in input && kind === "email" ? "/file/" : "/");
+  const checkPage = input.kind === "link" && input.inspectPage;
+  const path = checkPage
+    ? "/scan/link/page/"
+    : "/scan/" + kind + ("file" in input && kind === "email" ? "/file/" : "/");
   const form = new FormData();
   if ("file" in input) form.append("file", input.file);
   try {
@@ -182,7 +211,10 @@ export async function analyze(input: RequestData, signal: AbortSignal): Promise<
       referrerPolicy: "no-referrer",
       ...("file" in input
         ? { body: form }
-        : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }),
+        : {
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(input.kind === "link" ? { url: input.url } : payload),
+          }),
     });
     if (!response.ok) {
       const returned = await response.json().catch(() => null);
@@ -200,7 +232,13 @@ export async function analyze(input: RequestData, signal: AbortSignal): Promise<
                 : "The analysis service returned an error. Try again later.";
       return { status: "failed", error: detail };
     }
-    return parseResult(await response.json());
+    const result = parseResult(await response.json());
+    if (checkPage && !result.page)
+      return {
+        status: "failed",
+        error: "The service did not return a page inspection. Try an address-only scan.",
+      };
+    return result;
   } catch {
     return {
       status: "failed",

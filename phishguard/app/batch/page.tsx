@@ -46,7 +46,7 @@ function exportCsv(rows: Row[]) {
 }
 
 export default function Batch() {
-  const { user, prefs, loading, prefsError } = useAccount();
+  const { user, prefs, loading } = useAccount();
   const [text, setText] = useState(""),
     [rows, setRows] = useState<Row[]>([]),
     [filter, setFilter] = useState("");
@@ -68,8 +68,7 @@ export default function Batch() {
     .map((s) => s.trim())
     .filter(Boolean);
   const unique = [...new Set(lines)];
-  const canSave =
-    !loading && !prefsError && prefs.privacy.saveHistory && !prefs.privacy.anonymousMode;
+  const canSave = !loading && prefs.privacy.saveHistory && !prefs.privacy.anonymousMode;
   const filtered = rows.filter((row) => !filter || filter === row.result.status);
   const failed = rows.filter((row) => row.result.status === "failed");
   function edit(s: string) {

@@ -224,7 +224,8 @@ export default function Models() {
               >
                 PhiUSIIL dataset <ExternalLink size={14} />
               </a>
-              . Related domains are evaluated together. The scanner does not load pages.
+              . Related domains are evaluated together. Optional page checks use separate rules and
+              are excluded from these metrics.
             </p>
             <p>
               The email and document models include synthetic variations of 40 paired scenarios.

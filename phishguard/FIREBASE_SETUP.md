@@ -1,80 +1,21 @@
-# Firebase Setup Instructions
+# Account settings and Firestore
 
-## To resolve the permission-denied error, you need to deploy the Firestore security rules:
+The web app uses Firebase Authentication and Firestore. The Python scan API runs separately. A working scan endpoint does not verify account access.
 
-### Option 1: Using Firebase CLI (Recommended)
+## Storage
 
-1. **Install Firebase CLI** (if not already installed):
-   ```bash
-   npm install -g firebase-tools
-   ```
+- Each signed-in user can access their own `users/{uid}/settings/preferences` document. Access to a parent document does not extend to its [subcollections](https://firebase.google.com/docs/firestore/security/rules-structure#hierarchical_data).
+- If older rules deny the settings document while allowing the owner to access `users/{uid}`, the app merges a `phishguardPreferences` field into the owner's document. Other profile fields are preserved. The dedicated settings document takes priority when present.
+- The two history collections are `users/{uid}/scans` and `users/{uid}/email_scans`. The client checks both history and private scanning preferences before recording results. Document history stays on the device.
+- When account preferences are unreachable, the editor uses the current user's browser settings with cloud sync disabled. If no preferences were saved here, history starts paused. A device-only edit stays in this browser until the user selects **Load account settings**. Loading account settings replaces device choices without uploading them.
 
-2. **Login to Firebase**:
-   ```bash
-   firebase login
-   ```
+## Configuration
 
-3. **Initialize Firebase in your project** (if not already done):
-   ```bash
-   firebase init firestore
-   ```
-   - Select your existing Firebase project
-   - Choose the default database
-   - Accept the default rules file (firestore.rules)
-   - Accept the default indexes file (firestore.indexes.json)
+1. Enable the intended sign-in providers and authorize the web app domain in the Firebase console. Check that the project in `lib/firebase.ts` matches the database.
+2. Compare the active rules with `firestore.rules`. Keep owner checks on user data and the explicit rule for `settings/preferences`. Preserve any unrelated production rules.
+3. Test against the Auth and Firestore emulators on ports 9099 and 8080 with `NEXT_PUBLIC_USE_FIREBASE_EMULATORS=true` and project `demo-phishguard`. Leave this flag unset for production.
+4. After reviewing changes, an authorized project maintainer can publish the rules with `firebase deploy --only firestore:rules --project phisquard` from this directory. This replaces the active rules for the default database.
 
-4. **Deploy the security rules**:
-   ```bash
-   firebase deploy --only firestore:rules
-   ```
+## Verification
 
-### Option 2: Using Firebase Console
-
-1. Go to the [Firebase Console](https://console.firebase.google.com)
-2. Select your PhishGuard project
-3. Go to Firestore Database
-4. Click on the "Rules" tab
-5. Replace the existing rules with the content from `firestore.rules`
-6. Click "Publish"
-
-### Option 3: Temporary Fix (For Development Only)
-
-If you want to test immediately, you can temporarily use these rules in the Firebase Console:
-
-```javascript
-rules_version = '2';
-
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // WARNING: These rules allow anyone to read/write. Use only for development!
-    match /{document=**} {
-      allow read, write: if true;
-    }
-  }
-}
-```
-
-**⚠️ IMPORTANT: Don't use Option 3 in production!**
-
-## Recommended Production Rules
-
-The `firestore.rules` file in this project contains secure rules that:
-- Allow users to only access their own data
-- Require authentication for all operations
-- Protect user privacy and data
-
-## Features After Setup
-
-Once the rules are deployed, the email scanner will:
-- ✅ Save scan results to Firebase for authenticated users
-- ✅ Automatically sync scan history across devices
-- ✅ Fall back to localStorage if Firebase is unavailable
-- ✅ Provide anonymous authentication option
-- ✅ Clear both Firebase and local history
-
-## Testing
-
-1. Click "Enable Cloud Sync" in the Quick Actions
-2. Perform an email scan
-3. Check that the scan appears in "Recent Email Scans (Firebase)"
-4. Refresh the page to verify data persistence
+Sign in, change Compact layout, save and reload Settings. Enable scan history, scan a test URL and check its history after reloading. Enable Private scanning and confirm another scan adds no record. Switch accounts and verify the second account has its own settings and history.

@@ -1,10 +1,10 @@
 "use client";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { type User, signInWithPopup, signInAnonymously, signOut } from "firebase/auth";
-import { doc, getDoc, setDoc } from "firebase/firestore";
-import { auth, googleProvider, db } from "@/lib/firebase";
+import { auth, googleProvider } from "@/lib/firebase";
 import { adminUid } from "@/lib/navigation";
-import { defaults, preferences, type Preferences } from "@/lib/preferences";
+import { defaults, type Preferences, type PreferenceState } from "@/lib/preferences";
+import { loadSettings, saveSettings } from "@/lib/settings-store";
 import { Button } from "@/components/ui/button";
 import { Empty, Loading, Notice } from "@/components/ui/controls";
 import { Lock, LogIn } from "lucide-react";
@@ -14,30 +14,27 @@ function useAccountState() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false);
-  const [prefs, setPrefs] = useState(defaults),
-    [prefsError, setError] = useState(false),
-    [attempt, retry] = useState(0);
+  const [settings, setSettings] = useState<PreferenceState>({
+    prefs: defaults,
+    source: "settings",
+  });
   useEffect(() => {
-    let active = true;
+    let generation = 0;
     const unsubscribe = auth.onAuthStateChanged(async (current) => {
+      const request = ++generation;
       setUser(current);
       setLoading(true);
-      setPrefs(defaults);
-      setError(false);
-      if (current)
-        try {
-          const data = await getDoc(doc(db, "users", current.uid, "settings", "preferences"));
-          if (active && auth.currentUser === current) setPrefs(preferences(data.data()));
-        } catch {
-          if (active && auth.currentUser === current) setError(true);
-        }
-      if (active && auth.currentUser === current) setLoading(false);
+      setSettings({ prefs: defaults, source: "settings" });
+      const loaded = current && (await loadSettings(current.uid));
+      if (request !== generation || current?.uid !== auth.currentUser?.uid) return;
+      if (loaded) setSettings(loaded);
+      setLoading(false);
     });
     return () => {
-      active = false;
+      generation++;
       unsubscribe();
     };
-  }, [attempt]);
+  }, []);
   async function authenticate(mode: "google" | "logout" | "anonymous" = "google") {
     if (busy) return;
     setBusy(true);
@@ -56,24 +53,27 @@ function useAccountState() {
       setBusy(false);
     }
   }
-  async function save(next: Preferences) {
-    if (!user || user !== auth.currentUser) throw Error();
-    await setDoc(doc(db, "users", user.uid, "settings", "preferences"), next, { merge: true });
-    if (user === auth.currentUser) {
-      setPrefs(next);
-      setError(false);
-    }
+  async function save(next: Preferences, deviceOnly = false) {
+    if (!user || user.uid !== auth.currentUser?.uid) throw Error();
+    const saved = await saveSettings(user.uid, deviceOnly ? "device" : settings.source, next);
+    if (user.uid === auth.currentUser?.uid) setSettings(saved);
+    return saved;
+  }
+  async function reconnect() {
+    if (!user || user.uid !== auth.currentUser?.uid) throw Error();
+    const loaded = await loadSettings(user.uid, true);
+    if (user.uid === auth.currentUser?.uid) setSettings(loaded);
   }
   return {
     user,
     isAdmin: user?.uid === adminUid,
     busy,
     loading,
-    prefs,
-    prefsError,
+    prefs: settings.prefs,
+    deviceOnly: settings.source === "device",
     save,
+    reconnect,
     authenticate,
-    reload: () => retry((i) => i + 1),
   };
 }
 const Context = createContext<ReturnType<typeof useAccountState> | null>(null);

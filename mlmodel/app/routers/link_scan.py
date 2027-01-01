@@ -1,7 +1,9 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from app.services.analysis import MAX_URLS, Assessment, check_addresses, parse_address
+from app.services.page_check import assess_page
+from app.services.public_page import permitted
 
 router = APIRouter()
 
@@ -20,13 +22,25 @@ class BatchRow(BaseModel):
     error: str | None = None
 
 
-@router.post("/", response_model=Assessment, response_model_exclude_none=True)
-def predict_link_legitimacy(data: LinkRequest):
+def validated(data: LinkRequest):
     try:
-        parsed = parse_address(data.url)
+        return parse_address(data.url)
     except ValueError:
         raise HTTPException(422, "Enter a valid HTTP or HTTPS address without credentials.")
-    return check_addresses([parsed])[0]
+
+
+@router.post("/", response_model=Assessment, response_model_exclude_none=True)
+def predict_link_legitimacy(data: LinkRequest):
+    return check_addresses([validated(data)])[0]
+
+
+@router.post("/page/", response_model=Assessment, response_model_exclude_none=True)
+async def inspect_page(data: LinkRequest, request: Request):
+    """Explicitly request a static HTML check for one public HTTPS URL."""
+    allowed = permitted(
+        request.headers.get("origin"), request.client.host if request.client else None
+    )
+    return await assess_page(*validated(data), allowed=allowed)
 
 
 @router.post("/batch/", response_model=list[BatchRow], response_model_exclude_none=True)
