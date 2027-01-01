@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import withPWA from "next-pwa";
 const config: NextConfig = {
   output: "export",
+  outputFileTracingRoot: process.cwd(),
   distDir: process.env.NODE_ENV === "development" ? ".next-dev" : ".next",
   trailingSlash: true,
   devIndicators: false,

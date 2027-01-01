@@ -4,7 +4,7 @@ import asyncio
 import os
 import socket
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import h11
 
@@ -94,13 +94,15 @@ class PageTests(IsolatedAsyncioTestCase):
             "168.63.129.16",
             "100.64.0.1",
         ]:
-            with patch.object(
-                asyncio.get_running_loop(),
-                "getaddrinfo",
-                return_value=[row("93.184.216.34"), row(address)],
+            with (
+                patch.object(
+                    asyncio.get_running_loop(),
+                    "getaddrinfo",
+                    return_value=[row("93.184.216.34"), row(address)],
+                ),
+                self.assertRaises(PageUnavailable),
             ):
-                with self.assertRaises(PageUnavailable):
-                    await resolve_public("example.org")
+                await resolve_public("example.org")
 
     async def test_pinned_address_and_query_privacy(self):
         reader = asyncio.StreamReader()
@@ -114,8 +116,6 @@ class PageTests(IsolatedAsyncioTestCase):
             ) as resolve,
             patch("asyncio.open_connection") as connect,
         ):
-            from unittest.mock import Mock
-
             writer = Mock()
             writer.drain = AsyncMock()
             connect.return_value = (reader, writer)
@@ -159,3 +159,12 @@ class PageTests(IsolatedAsyncioTestCase):
             self.assertFalse(permitted(None, "192.168.1.12"))
             os.environ["PHISHGUARD_PAGE_CHECKS"] = "0"
             self.assertFalse(permitted(None, "127.0.0.1"))
+
+    async def test_challenge_is_not_a_clean_page(self):
+        response = (
+            b"<p>Please enable JavaScript and cookies to continue to the requested website.</p>"
+        )
+        with patch("app.services.page_check.fetch_html", return_value=response):
+            result = await assess_page(*self.target)
+            self.assertEqual(result.page.status, "limited")
+            self.assertNotEqual(result.status, "safe")

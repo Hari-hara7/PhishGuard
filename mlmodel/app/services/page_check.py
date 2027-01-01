@@ -160,7 +160,12 @@ def inspect_html(content, address, host):
             )
         )
     limits = []
-    if len(text) < 40 and not fields:
+    if re.search(
+        r"verify (?:you are|you're) (?:a )?human|checking your browser|enable javascript (?:and cookies )?to continue|access denied|request (?:was )?blocked",
+        text,
+    ):
+        limits.append("The response may be a browser verification or access restriction page.")
+    elif len(text) < 40 and not fields:
         limits.append("Little readable HTML was available. The page may need JavaScript.")
     if address.query or address.fragment:
         limits.append(
@@ -168,7 +173,7 @@ def inspect_html(content, address, host):
         )
     if len(anchors) > 150:
         limits.append("Only the first 150 anchor elements were evaluated.")
-    if any(True for _ in tree.iter("iframe")):
+    if next(tree.iter("iframe"), None) is not None:
         limits.append("Embedded frames were excluded.")
     summary = PageSummary(
         status="limited" if limits else "checked",
